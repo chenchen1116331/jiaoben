@@ -216,6 +216,7 @@ local function main()
 		pathLabel.Gui.Position = UDim2.new(0,1,1,0)
 		pathLabel.Gui.Size = UDim2.new(1,-1,0,15)
 		pathLabel.Gui.BackgroundTransparency = 1
+		if Main.Localization then Main.Localization.Ignore(pathLabel.Gui) end
 		
 		settingsButton = Instance.new("ImageButton",window.GuiElems.Content)
 		settingsButton.AnchorPoint = Vector2.new(1,0)
@@ -6076,6 +6077,7 @@ local propertyZh = {
     GripForward="握持前方向", GripRight="握持右方向", GripUp="握持上方向",
     Disabled="禁用", RunContext="运行上下文", Source="源代码", LinkedSource="关联源代码",
     Value="值", AnimationId="动画 ID", Loop="循环", Min="最小值", Max="最大值",
+    AllowThirdPartySales="允许第三方销售", ClientAnimatorThrottling="客户端动画器节流", ResizableFaces="可调大小面", Metallic="金属度",
 }
 local categoryZh = {
     Appearance="外观", Data="数据", Permissions="权限", Behavior="行为",
@@ -6102,6 +6104,7 @@ local categoryZh = {
     ["Flipbook"]="序列帧", ["Playback"]="播放", ["Sound"]="音频", ["Routing"]="音频路由",
     ["RollOff"]="音量衰减", ["Animation"]="动画", ["Performance"]="性能",
     ["Debug"]="调试", ["Unscriptable"]="不可脚本访问", ["Other"]="其他",
+    ["Default"]="默认", ["Automatic"]="自动", ["Baseplate"]="底板", ["Dark stone grey"]="深石灰色", ["Ugc"]="用户生成内容",
 }
 local function main()
     local UI={}
@@ -6137,6 +6140,47 @@ local function main()
         BoolValue = "布尔值", ObjectValue = "对象值", RemoteEvent = "远程事件",
         RemoteFunction = "远程函数", BindableEvent = "可绑定事件", Material = "材质",
         Brick = "砖块", Plastic = "塑料", Wood = "木头", Metal = "金属", Water = "水",
+        ["to"]="到", ["of"]="的", ["in"]="在", ["on"]="在", ["at"]="在", ["and"]="和",
+        ["or"]="或", ["for"]="为", ["from"]="从", ["with"]="与", ["by"]="由", ["a"]="一个",
+        ["an"]="一个", ["the"]="该", ["this"]="此", ["that"]="该", ["these"]="这些", ["those"]="那些",
+        ["is"]="是", ["are"]="是", ["be"]="是", ["was"]="是", ["were"]="是", ["all"]="全部",
+        ["any"]="任意", ["some"]="一些", ["no"]="无", ["not"]="不", ["yes"]="是", ["ok"]="确定",
+        ["and_or"]="和或", ["add"]="添加", ["remove"]="移除", ["delete"]="删除", ["set"]="设置", ["get"]="获取",
+        ["save"]="保存", ["copy"]="复制", ["paste"]="粘贴", ["cut"]="剪切", ["open"]="打开", ["close"]="关闭",
+        ["view"]="查看", ["show"]="显示", ["hide"]="隐藏", ["refresh"]="刷新", ["reload"]="重新加载", ["apply"]="应用",
+        ["cancel"]="取消", ["confirm"]="确认", ["run"]="运行", ["stop"]="停止", ["start"]="开始", ["search"]="搜索",
+        ["find"]="查找", ["filter"]="筛选", ["select"]="选择", ["toggle"]="切换", ["enable"]="启用", ["disable"]="禁用",
+        ["clear"]="清空", ["reset"]="重置", ["create"]="创建", ["edit"]="编辑", ["change"]="更改", ["move"]="移动",
+        ["scale"]="缩放", ["rotate"]="旋转", ["insert"]="插入", ["export"]="导出", ["import"]="导入", ["load"]="加载",
+        ["unload"]="卸载", ["execute"]="执行", ["inject"]="注入", ["connect"]="连接", ["disconnect"]="断开", ["activate"]="激活",
+        ["deactivate"]="停用", ["browse"]="浏览", ["jump"]="跳转", ["goto"]="转到", ["back"]="返回", ["next"]="下一个",
+        ["previous"]="上一个", ["up"]="上", ["down"]="下", ["left"]="左", ["right"]="右", ["file"]="文件",
+        ["files"]="文件", ["folders"]="文件夹", ["clipboard"]="剪贴板", ["condition"]="条件", ["conditions"]="条件", ["remote"]="远程",
+        ["remotes"]="远程", ["argument"]="参数", ["arguments"]="参数", ["scripts"]="脚本", ["value"]="值", ["values"]="值",
+        ["property"]="属性", ["properties"]="属性", ["instance"]="实例", ["instances"]="实例", ["class"]="类", ["classes"]="类",
+        ["name"]="名称", ["names"]="名称", ["path"]="路径", ["paths"]="路径", ["event"]="事件", ["events"]="事件",
+        ["function"]="函数", ["functions"]="函数", ["method"]="方法", ["service"]="服务", ["services"]="服务", ["parts"]="部件",
+        ["tools"]="工具", ["output"]="输出", ["input"]="输入", ["log"]="日志", ["error"]="错误", ["errors"]="错误",
+        ["warning"]="警告", ["warnings"]="警告", ["message"]="消息", ["messages"]="消息", ["settings"]="设置", ["language"]="语言",
+        ["theme"]="主题", ["plugin"]="插件", ["plugins"]="插件", ["window"]="窗口", ["menu"]="菜单", ["button"]="按钮",
+        ["buttons"]="按钮", ["label"]="标签", ["group"]="组", ["item"]="项", ["items"]="项", ["list"]="列表",
+        ["tree"]="树", ["node"]="节点", ["nodes"]="节点", ["count"]="数量", ["index"]="索引", ["type"]="类型",
+        ["size"]="大小", ["color"]="颜色", ["source"]="源码", ["code"]="代码", ["text"]="文本", ["number"]="数字",
+        ["string"]="字符串", ["boolean"]="布尔", ["vector"]="向量", ["explorer"]="资源管理器", ["decompiler"]="反编译器", ["scriptviewer"]="脚本查看器",
+        ["notebook"]="记事本", ["permission"]="权限", ["security"]="安全", ["network"]="网络", ["server"]="服务器", ["client"]="客户端",
+        ["game"]="游戏", ["new"]="新建", ["old"]="旧", ["current"]="当前", ["default"]="默认", ["active"]="活动",
+        ["enabled"]="已启用", ["disabled"]="已禁用", ["visible"]="可见", ["hidden"]="隐藏", ["selected"]="已选", ["total"]="总计",
+        ["empty"]="空", ["valid"]="有效", ["invalid"]="无效", ["success"]="成功", ["failed"]="失败", ["loading"]="加载中",
+        ["ready"]="就绪", ["online"]="在线", ["offline"]="离线", ["unknown"]="未知", ["custom"]="自定义", ["advanced"]="高级",
+        ["basic"]="基础", ["simple"]="简单", ["quick"]="快速", ["auto"]="自动", ["manual"]="手动", ["temporary"]="临时",
+        ["permanent"]="永久", ["to_clipboard"]="到剪贴板", ["to_file"]="到文件", ["click"]="点击", ["right_click"]="右键", ["left_click"]="左键",
+        ["press"]="按", ["key"]="键", ["mouse"]="鼠标", ["keyboard"]="键盘", ["shortcut"]="快捷键", ["version"]="版本",
+        ["author"]="作者", ["credits"]="致谢", ["about"]="关于", ["help"]="帮助", ["info"]="信息", ["information"]="信息",
+        ["description"]="描述", ["title"]="标题", ["status"]="状态", ["result"]="结果", ["note"]="注意", ["tip"]="提示",
+        incoming="传入", outgoing="传出", resource="资源", resources="资源", float="浮点", line="行", lines="行", ignore="忽略", ignored="已忽略", spy="监视", cannot="无法",
+        checkbox="复选框", equals="等于", call="调用", calls="调用", arrow="箭头", query="查询", unavailable="不可用", operation="操作", hook="钩子",
+        expand="展开", collapse="折叠", fire="触发", removed="已移除", must="必须", fallback="回退", physical="物理", background="背景", absolute="绝对",
+        ["repeat"]="重复", ["end"]="结束", ["local"]="本地", ["function"]="函数", ["return"]="返回", ["then"]="那么", ["else"]="否则", ["for"]="对于", ["while"]="当", ["do"]="执行", ["if"]="如果", ["in"]="在", ["and"]="和", ["or"]="或", ["not"]="不",
     }
     for key, value in pairs(displayZh) do
         local lower = key:lower()
@@ -6213,6 +6257,34 @@ local function main()
         Personal="个人", Global="全局", Local="本地", Master="主", Slave="从", Primary="主要",
         Secondary="次要", Second="第二", Third="第三", Last="最后", Previous="上一", New="新",
         Old="旧", Main="主", Sub="子", Super="超级", Ultra="终极", Mega="超级",
+        ["to"]="到", ["of"]="的", ["at"]="在", ["and"]="和", ["or"]="或", ["for"]="为",
+        ["from"]="从", ["with"]="与", ["by"]="由", ["a"]="一个", ["an"]="一个", ["the"]="该",
+        ["this"]="此", ["that"]="该", ["these"]="这些", ["those"]="那些", ["is"]="是", ["are"]="是",
+        ["be"]="是", ["was"]="是", ["were"]="是", ["all"]="全部", ["any"]="任意", ["some"]="一些",
+        ["no"]="无", ["not"]="不", ["yes"]="是", ["ok"]="确定", ["and_or"]="和或", ["add"]="添加",
+        ["remove"]="移除", ["delete"]="删除", ["set"]="设置", ["get"]="获取", ["save"]="保存", ["copy"]="复制",
+        ["paste"]="粘贴", ["cut"]="剪切", ["open"]="打开", ["close"]="关闭", ["view"]="查看", ["show"]="显示",
+        ["hide"]="隐藏", ["refresh"]="刷新", ["reload"]="重新加载", ["apply"]="应用", ["cancel"]="取消", ["confirm"]="确认",
+        ["search"]="搜索", ["find"]="查找", ["filter"]="筛选", ["select"]="选择", ["toggle"]="切换", ["enable"]="启用",
+        ["disable"]="禁用", ["clear"]="清空", ["reset"]="重置", ["create"]="创建", ["edit"]="编辑", ["move"]="移动",
+        ["rotate"]="旋转", ["export"]="导出", ["import"]="导入", ["load"]="加载", ["unload"]="卸载", ["execute"]="执行",
+        ["inject"]="注入", ["connect"]="连接", ["disconnect"]="断开", ["activate"]="激活", ["deactivate"]="停用", ["browse"]="浏览",
+        ["goto"]="转到", ["up"]="上", ["down"]="下", ["file"]="文件", ["files"]="文件", ["folders"]="文件夹",
+        ["clipboard"]="剪贴板", ["condition"]="条件", ["conditions"]="条件", ["remotes"]="远程", ["argument"]="参数", ["arguments"]="参数",
+        ["scripts"]="脚本", ["values"]="值", ["property"]="属性", ["properties"]="属性", ["instances"]="实例", ["class"]="类",
+        ["classes"]="类", ["name"]="名称", ["names"]="名称", ["path"]="路径", ["paths"]="路径", ["events"]="事件",
+        ["functions"]="函数", ["method"]="方法", ["services"]="服务", ["parts"]="部件", ["players"]="玩家", ["tools"]="工具",
+        ["output"]="输出", ["errors"]="错误", ["warnings"]="警告", ["message"]="消息", ["messages"]="消息", ["settings"]="设置",
+        ["language"]="语言", ["theme"]="主题", ["plugin"]="插件", ["plugins"]="插件", ["window"]="窗口", ["menu"]="菜单",
+        ["buttons"]="按钮", ["item"]="项", ["items"]="项", ["list"]="列表", ["tree"]="树", ["node"]="节点",
+        ["nodes"]="节点", ["type"]="类型", ["source"]="源码", ["code"]="代码", ["boolean"]="布尔", ["vector"]="向量",
+        ["decompiler"]="反编译器", ["scriptviewer"]="脚本查看器", ["notebook"]="记事本", ["permission"]="权限", ["security"]="安全", ["active"]="活动",
+        ["selected"]="已选", ["total"]="总计", ["empty"]="空", ["valid"]="有效", ["invalid"]="无效", ["online"]="在线",
+        ["offline"]="离线", ["custom"]="自定义", ["advanced"]="高级", ["basic"]="基础", ["simple"]="简单", ["quick"]="快速",
+        ["manual"]="手动", ["temporary"]="临时", ["permanent"]="永久", ["to_clipboard"]="到剪贴板", ["to_file"]="到文件", ["right_click"]="右键",
+        ["left_click"]="左键", ["press"]="按", ["key"]="键", ["mouse"]="鼠标", ["keyboard"]="键盘", ["shortcut"]="快捷键",
+        ["version"]="版本", ["author"]="作者", ["credits"]="致谢", ["about"]="关于", ["help"]="帮助", ["information"]="信息",
+        ["description"]="描述", ["title"]="标题", ["status"]="状态", ["result"]="结果", ["note"]="注意", ["tip"]="提示",
     }
     for key, value in pairs(wordParts) do
         local lower = key:lower()
@@ -6290,7 +6362,7 @@ local function main()
             {"Files and folders: ","文件和文件夹： "},{"Game resources: ","游戏资源： "},{"Opened: ","已打开： "},{"Created: ","已创建： "}}) do
             if source:sub(1,#pair[1])==pair[1] then return pair[2]..source:sub(#pair[1]+1) end
         end
-        return source
+        return translateWords(source)
     end
     function UI.TranslateProperty(source, isCategory)
         if language~="中文" or Settings.TranslateProperties==false then return source end
