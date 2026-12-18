@@ -6491,20 +6491,27 @@ local function main()
             if changed then return table.concat(out) end
             return nil
         end
-        -- 纯小写普通英文单词保护：整词无命中且不含任何 >=3 词根时原样返回，
-        -- 不把 table / form 这类词拆成无意义碎片。
+        -- 纯小写普通英文单词保护：整词无命中时，只有能被识别词根从开头
+        -- 连续、完整覆盖到结尾才翻译；否则原样返回，
+        -- 不把 form -> 为m 这类词拆成无意义碎片。
         if word == low then
-            local hasLongRoot, len = false, #word
-            for a = 1, len do
-                for b = a + 2, len do
-                    if wordParts[low:sub(a, b)] or displayZh[low:sub(a, b)] then
-                        hasLongRoot = true
-                        break
+            local pos, len = 1, #low
+            local fullyCovered = true
+            while pos <= len do
+                local matched
+                for j = len, pos, -1 do
+                    if j - pos + 1 >= 2 then
+                        local candidate = low:sub(pos, j)
+                        if wordParts[candidate] or displayZh[candidate] then
+                            matched = candidate
+                            break
+                        end
                     end
                 end
-                if hasLongRoot then break end
+                if not matched then fullyCovered = false break end
+                pos = pos + #matched
             end
-            if not hasLongRoot then return nil end
+            if not fullyCovered then return nil end
         end
         -- 词根贪心：门槛降到 2，让 ad / ui / is / to / of / id / hp 参与匹配；
         -- 从最长候选开始，数字在 low 中原样保留。
