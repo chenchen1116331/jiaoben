@@ -1128,7 +1128,8 @@ local function main()
 				entry.Visible = true
 				entry.Position = UDim2.new(0,-scrollH.Index,0,entry.Position.Y.Offset)
 				entry.Size = UDim2.new(0,Explorer.ViewWidth,0,20)
-				entry.Indent.EntryName.Text = tostring(node.Obj)
+				local rawName = tostring(node.Obj)
+				entry.Indent.EntryName.Text = (Main.Localization and Main.Localization.TranslateInstanceName and Main.Localization.TranslateInstanceName(rawName)) or rawName
 				entry.Indent.Position = UDim2.new(0,depth,0,0)
 				entry.Indent.Size = UDim2.new(1,-depth,1,0)
 
@@ -4452,7 +4453,10 @@ local function main()
 				valueBox.Text = ""
 			end
 
-			valueBox.TextColor3 = tags.ReadOnly and Settings.Theme.PlaceholderText or Settings.Theme.Text
+				if valueBox.Visible and Main.Localization and Main.Localization.TranslateValue then
+					valueBox.Text = Main.Localization.TranslateValue(valueBox.Text)
+				end
+				valueBox.TextColor3 = tags.ReadOnly and Settings.Theme.PlaceholderText or Settings.Theme.Text
 		end
 	end
 
@@ -6103,6 +6107,72 @@ local function main()
     local UI={}
     local roots, ignored={},setmetatable({}, {__mode="k"})
     local language="English"
+    -- Display-only translation: common Roblox / English words -> Chinese.
+    -- These helpers NEVER assign to real Instance properties. Callers use the
+    -- returned text for UI labels (Explorer names, Properties value boxes) only.
+    local displayZh = {
+        Part = "部件", Model = "模型", Folder = "文件夹", Script = "脚本",
+        LocalScript = "本地脚本", ModuleScript = "模块脚本", BasePart = "基础部件",
+        MeshPart = "网格部件", WedgePart = "楔形部件", CornerWedgePart = "角楔部件",
+        Root = "根", Humanoid = "人形角色", HumanoidRootPart = "人形根部件",
+        Character = "角色", Player = "玩家", Players = "玩家服务",
+        Workspace = "工作区", Lighting = "光照", Camera = "摄像机",
+        ReplicatedStorage = "复制存储", ServerStorage = "服务器存储",
+        ServerScriptService = "服务器脚本服务", StarterPack = "初始背包",
+        StarterGui = "初始界面", StarterPlayer = "初始玩家", Team = "队伍", Teams = "队伍服务",
+        ScreenGui = "屏幕界面", SurfaceGui = "表面界面", BillboardGui = "公告板界面",
+        Frame = "框架", ScrollingFrame = "滚动框架", TextLabel = "文本标签",
+        TextButton = "文本按钮", ImageLabel = "图片标签", ImageButton = "图片按钮",
+        TextBox = "文本框", SelectionBox = "选择框", Highlight = "高亮",
+        ProximityPrompt = "邻近提示", ClickDetector = "点击检测器",
+        Attachment = "附件", Bone = "骨骼", Constraint = "约束",
+        HingeConstraint = "铰链约束", SpringConstraint = "弹簧约束",
+        WeldConstraint = "焊接约束", AlignPosition = "位置对齐", AlignOrientation = "朝向对齐",
+        Motor6D = "马达", Animation = "动画", Animator = "动画控制器",
+        Sound = "声音", ParticleEmitter = "粒子发射器", Trail = "拖尾", Beam = "光束",
+        Light = "灯光", PointLight = "点光源", SpotLight = "聚光灯", SurfaceLight = "表面光",
+        Texture = "纹理", Decal = "贴花", Terrain = "地形", SpawnLocation = "出生点",
+        Tool = "工具", Backpack = "背包", Accessory = "配饰", Shirt = "上衣", Pants = "裤子",
+        IntValue = "整数值", StringValue = "字符串值", NumberValue = "数值",
+        BoolValue = "布尔值", ObjectValue = "对象值", RemoteEvent = "远程事件",
+        RemoteFunction = "远程函数", BindableEvent = "可绑定事件", Material = "材质",
+        Brick = "砖块", Plastic = "塑料", Wood = "木头", Metal = "金属", Water = "水",
+    }
+    for key, value in pairs(displayZh) do
+        local lower = key:lower()
+        if not displayZh[lower] then displayZh[lower] = value end
+    end
+    local function translateWords(text)
+        if language ~= "中文" or type(text) ~= "string" then return text end
+        return (text:gsub("%a+", function(word)
+            if displayZh[word] then return displayZh[word] end
+            local cap = word:sub(1, 1):upper() .. word:sub(2):lower()
+            if displayZh[cap] then return displayZh[cap] end
+            local low = word:lower()
+            if displayZh[low] then return displayZh[low] end
+            local pieces, joined = {}, ""
+            for piece in word:gmatch("%u%l*") do
+                pieces[#pieces + 1] = piece
+                joined = joined .. piece
+            end
+            if #pieces > 1 and joined == word then
+                local out, allHit = {}, true
+                for _, piece in ipairs(pieces) do
+                    local hit = displayZh[piece] or displayZh[piece:lower()]
+                    if not hit then allHit = false break end
+                    out[#out + 1] = hit
+                end
+                if allHit then return table.concat(out) end
+            end
+            return word
+        end))
+    end
+    function UI.TranslateInstanceName(name)
+        return translateWords(name)
+    end
+    function UI.TranslateValue(value)
+        return translateWords(value)
+    end
     function UI.Normalize(value)
         return (value=="中文" or value=="Chinese" or value=="zh-CN" or value=="zh") and "中文" or "English"
     end
