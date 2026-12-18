@@ -6171,7 +6171,53 @@ local function main()
         Tool="工具", Accessory="配饰", Shirt="上衣", Pants="裤子", Remote="远程",
         Bindable="可绑定", Brick="砖块", Plastic="塑料", Wood="木头", Metal="金属", Water="水",
         Animator="动画器",
+        -- Service / system roots
+        Guid="引导", HSR="HSR", Data="数据", Provider="提供者", Virtual="虚拟",
+        WebSocket="网络套接字", Analytics="分析", Telemetry="遥测", Memory="内存",
+        Store="商店", Marketplace="市场", Asset="资源", Avatar="化身", Chat="聊天",
+        Friend="好友", Friendship="好友关系", Inventory="物品栏", Policy="策略", Privacy="隐私",
+        Translation="翻译", Localization="本地化", Voice="语音", Call="通话", Messaging="消息",
+        Social="社交", Game="游戏", User="用户", Change="变更", History="历史", Log="日志",
+        Test="测试", Debug="调试", Report="报告", Review="审核", Experience="体验", Place="场所",
+        Universe="宇宙", Visit="访问", Badge="徽章", Pass="通行证", Product="产品", Purchase="购买",
+        Subscription="订阅", Premium="高级", Robux="Robux",
+        -- Common parts / components
+        Wedge="楔形", Corner="角落", Mesh="网格", Base="基础", Shape="形状", Block="方块",
+        Ball="球", Cylinder="圆柱", Sphere="球体", Torus="圆环", CornerWedge="角楔", Truss="桁架",
+        MeshPart="网格部件", StarterGear="初始装备", Leader="排行", Stats="统计", Coins="金币",
+        Humanoid="人形", Rig="骨架", Torque="扭矩", Body="身体", Force="力", Angular="角",
+        Drag="阻力", Friction="摩擦", Elasticity="弹性", Density="密度", Mass="质量",
+        Acceleration="加速度", Gravity="重力", Specific="比重", Resizable="可调大小",
+        Faces="面", Face="面", Right="右", Left="左", Top="上", Bottom="下", Front="前", Back="后",
+        -- Properties / enums / values
+        Disabled="已禁用", Hidden="隐藏", Reflectance="反射率", Metallic="金属度", Roughness="粗糙度",
+        Specular="高光", Color3="颜色3", BrickColor="砖块颜色", Scale="缩放", CFrame="坐标",
+        Anchor="锚点", CanCollide="可碰撞", Anchored="已锚定", Massless="无质量", Floating="漂浮",
+        Collision="碰撞", CastShadow="投射阴影", ReceiveShadow="接收阴影", Safe="安全", Mode="模式",
+        Legacy="旧版", Context="上下文", Start="开始", Stop="停止", Pause="暂停", Resume="继续",
+        Loop="循环", Min="最小", Max="最大", Circle="圆形", Smooth="平滑", Linear="线性",
+        Constant="常量", Inverse="反向", Exponential="指数", Dynamic="动态", Static="静态",
+        In="进入", Out="退出", InOut="进出", Quad="二次", Cubic="三次", Quart="四次", Quint="五次",
+        Sine="正弦", Elastic="弹性", Bounce="反弹", None="无", Single="单", Double="双",
+        Always="总是", Never="从不", On="开", Off="关", True="真", False="假", Unknown="未知",
+        Loading="加载中", Ready="就绪", Failed="失败", Success="成功", Error="错误", Warning="警告",
+        Info="信息",
+        -- Misc common words
+        Enum="枚举", Array="数组", Dictionary="字典", Table="表", Index="索引", Count="计数",
+        Length="长度", Width="宽度", Depth="深度", Range="范围", Step="步长", Rate="速率",
+        Speed="速度", Duration="时长", Delay="延迟", Timeout="超时", Retry="重试", Limit="限制",
+        Level="等级", Tier="层级", Rank="等级", Score="分数", Health="生命", Damage="伤害",
+        Mana="魔力", Stamina="体力", Jump="跳跃", Walk="行走", Fly="飞行", Swim="游泳", Sit="坐下",
+        Climb="攀爬", Death="死亡", Respawn="重生", Neutral="中立", Friendly="友好", Enemy="敌人",
+        Ally="盟友", Own="自己", Other="其它", Shared="共享", Public="公开", Private="私有",
+        Personal="个人", Global="全局", Local="本地", Master="主", Slave="从", Primary="主要",
+        Secondary="次要", Second="第二", Third="第三", Last="最后", Previous="上一", New="新",
+        Old="旧", Main="主", Sub="子", Super="超级", Ultra="终极", Mega="超级",
     }
+    for key, value in pairs(wordParts) do
+        local lower = key:lower()
+        if not wordParts[lower] then wordParts[lower] = value end
+    end
     -- Translate a token by greedily matching wordParts keys left to right,
     -- case-insensitively. Longest-match-first keeps multi-letter roots intact
     -- (GamepadService -> Gamepad + Service) without relying on capital letters,
