@@ -6285,6 +6285,17 @@ local function main()
         ["left_click"]="左键", ["press"]="按", ["key"]="键", ["mouse"]="鼠标", ["keyboard"]="键盘", ["shortcut"]="快捷键",
         ["version"]="版本", ["author"]="作者", ["credits"]="致谢", ["about"]="关于", ["help"]="帮助", ["information"]="信息",
         ["description"]="描述", ["title"]="标题", ["status"]="状态", ["result"]="结果", ["note"]="注意", ["tip"]="提示",
+        ["head"]="头", ["foot"]="脚", ["feet"]="脚", ["hand"]="手", ["arm"]="手臂", ["leg"]="腿", ["torso"]="躯干", ["body"]="身体", ["face"]="脸", ["eye"]="眼", ["ear"]="耳", ["nose"]="鼻", ["neck"]="颈", ["shoulder"]="肩", ["elbow"]="肘", ["wrist"]="腕", ["knee"]="膝", ["ankle"]="踝", ["finger"]="手指", ["toe"]="脚趾", ["hair"]="头发", ["hip"]="髋", ["chest"]="胸", ["palm"]="掌", ["thumb"]="拇指", ["limb"]="肢", ["joint"]="关节", ["humanoid"]="人形",
+        ["animate"]="动画", ["animation"]="动画", ["animator"]="动画器", ["anim"]="动画", ["pose"]="姿势", ["track"]="轨道", ["keyframe"]="关键帧", ["tween"]="补间", ["sequence"]="序列", ["motion"]="运动", ["velocity"]="速度",
+        ["attachment"]="附件", ["accessory"]="配饰", ["hat"]="帽子", ["shirt"]="上衣", ["pants"]="裤子", ["skin"]="皮肤", ["clothing"]="服装",
+        ["ads"]="广告", ["ad"]="广告", ["avatar"]="头像", ["badge"]="徽章", ["chat"]="聊天", ["group"]="群组", ["market"]="市场", ["teleport"]="传送", ["asset"]="资源", ["data"]="数据", ["store"]="存储", ["cache"]="缓存", ["http"]="网络", ["controller"]="控制器", ["manager"]="管理器", ["handler"]="处理器", ["provider"]="提供者",
+        ["label"]="标签", ["frame"]="框架", ["image"]="图片", ["text"]="文本", ["scroll"]="滚动", ["canvas"]="画布", ["viewport"]="视口", ["screen"]="屏幕", ["panel"]="面板", ["tab"]="标签页", ["grid"]="网格", ["card"]="卡片", ["slider"]="滑块", ["dropdown"]="下拉框", ["billboard"]="广告牌",
+        ["part"]="部件", ["meshpart"]="网格部件", ["wedge"]="楔形", ["cylinder"]="圆柱", ["sphere"]="球体", ["box"]="盒子", ["block"]="方块", ["brick"]="砖块", ["plane"]="平面", ["terrain"]="地形", ["water"]="水", ["lava"]="岩浆", ["smoke"]="烟", ["sparkle"]="闪光", ["trail"]="拖尾", ["beam"]="光束", ["light"]="光", ["spotlight"]="聚光灯", ["camera"]="相机", ["shadow"]="阴影", ["reflection"]="反射",
+        ["localscript"]="本地脚本", ["modulescript"]="模块脚本", ["remotescript"]="远程脚本", ["bindableevent"]="可绑定事件", ["bindablefunction"]="可绑定函数", ["remoteevent"]="远程事件", ["remotefunction"]="远程函数", ["callback"]="回调", ["signal"]="信号", ["thread"]="线程", ["task"]="任务",
+        ["server"]="服务器", ["client"]="客户端", ["players"]="玩家", ["lighting"]="光照", ["serverstorage"]="服务器存储", ["serverscriptservice"]="服务器脚本服务", ["starterplayer"]="初始玩家", ["startergui"]="初始界面", ["starterpack"]="初始背包",
+        ["set"]="设置", ["add"]="添加", ["remove"]="移除", ["create"]="创建", ["delete"]="删除", ["update"]="更新", ["load"]="加载", ["send"]="发送", ["receive"]="接收", ["connect"]="连接", ["disconnect"]="断开", ["invoke"]="调用", ["request"]="请求", ["response"]="响应", ["clone"]="克隆", ["destroy"]="销毁", ["find"]="查找", ["wait"]="等待", ["spawn"]="生成", ["start"]="启动", ["stop"]="停止", ["enable"]="启用", ["disable"]="禁用", ["show"]="显示", ["hide"]="隐藏", ["select"]="选择", ["reset"]="重置", ["clear"]="清空", ["copy"]="复制", ["move"]="移动", ["rotate"]="旋转",
+        ["name"]="名称", ["parent"]="父级", ["class"]="类", ["rotation"]="旋转", ["orientation"]="朝向", ["transparency"]="透明度", ["visible"]="可见", ["enabled"]="已启用", ["font"]="字体", ["anchor"]="锚点", ["border"]="边框", ["foreground"]="前景",
+        ["default"]="默认", ["normal"]="普通", ["special"]="特殊", ["main"]="主", ["sub"]="子", ["root"]="根", ["child"]="子级", ["children"]="子级", ["index"]="索引", ["count"]="数量", ["number"]="数字", ["string"]="字符串", ["integer"]="整数", ["double"]="双精度", ["array"]="数组", ["table"]="表", ["dictionary"]="字典", ["object"]="对象", ["instance"]="实例", ["reference"]="引用", ["kind"]="种类", ["mode"]="模式", ["state"]="状态", ["error"]="错误", ["warning"]="警告", ["message"]="消息", ["log"]="日志", ["debug"]="调试",
     }
     for key, value in pairs(wordParts) do
         local lower = key:lower()
@@ -15024,8 +15035,11 @@ local function main()
     local messageDeadline = 0
     local BLUE, YELLOW = Color3.fromRGB(0,170,255), Color3.fromRGB(255,204,0)
     local modes = {{"Move","Move"},{"Scale","Scale"},{"Rotate","Rotate"}}
-    local buttonWidth, buttonGap = 76, 2
-    local toolbarWidth = #modes * buttonWidth + (#modes - 1) * buttonGap
+    local buttonWidth, buttonHeight, buttonGap = 76, 32, 2
+    local toolbarWidth = buttonWidth
+    local toolbarHeight = #modes * buttonHeight + (#modes - 1) * buttonGap
+    local toolsUIEnabled = true
+    local toggleButton
     local function connect(signal, callback)
         local c = signal:Connect(callback)
         connections[#connections + 1] = c
@@ -15326,10 +15340,9 @@ local function main()
     local function render()
         if destroyed then return end
         if target and not target.Parent then selectionChanged() end
-        if openButton and toolbar then
-            toolbar.Visible=Main.MainGuiOpen
-            local anchor = openButton:FindFirstChild("MainFrame") or openButton
-            toolbar.Position=UDim2.fromOffset(anchor.AbsolutePosition.X, anchor.AbsolutePosition.Y - 32 - 4)
+        if toolbar then
+            toolbar.Visible=toolsUIEnabled
+            toolbar.Position=UDim2.new(0, 4, 0.5, -toolbarHeight/2)
         end
         local show=updateVisuals() and visibleGui(target)
         box.Visible=show and true or false
@@ -15358,10 +15371,18 @@ local function main()
         button.Position=originalPosition
         toolbarGui=new("ScreenGui",nil,{ResetOnSpawn=false,DisplayOrder=Main.DisplayOrders.Core+2,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
         Lib.ShowGui(toolbarGui)
-        toolbar=frame(toolbarGui,{BackgroundTransparency=1,Size=UDim2.fromOffset(toolbarWidth,32)})
-        toolbar.Visible=false
+        toolbar=frame(toolbarGui,{BackgroundTransparency=1,Size=UDim2.fromOffset(toolbarWidth,toolbarHeight)})
+        toolbar.Position=UDim2.new(0, 4, 0.5, -toolbarHeight/2)
+        toolbar.Visible=true
+        toggleButton=new("TextButton",toolbarGui,{Name="ToolsToggle",Position=UDim2.new(0,4,0.5,-toolbarHeight/2-32-4),Size=UDim2.fromOffset(toolbarWidth,28),
+            Text="工具",TextSize=15,Font=Enum.Font.SourceSansBold,TextColor3=Color3.new(1,1,1),BackgroundTransparency=.2,BackgroundColor3=Color3.fromRGB(45,45,45),BorderSizePixel=0})
+        new("UICorner",toggleButton,{CornerRadius=UDim.new(0,6)})
+        connect(toggleButton.MouseButton1Click,function()
+            toolsUIEnabled=not toolsUIEnabled
+            toolbar.Visible=toolsUIEnabled
+        end)
         for i,item in ipairs(modes) do
-            local b=new("TextButton",toolbar,{Name=item[1],Position=UDim2.fromOffset((i-1)*(buttonWidth+buttonGap),0),Size=UDim2.fromOffset(buttonWidth,32),
+            local b=new("TextButton",toolbar,{Name=item[1],Position=UDim2.fromOffset(0,(i-1)*(buttonHeight+buttonGap)),Size=UDim2.fromOffset(buttonWidth,buttonHeight),
                 Text=item[2],TextSize=16,TextScaled=false,Font=Enum.Font.SourceSansBold,TextTransparency=.2,BackgroundTransparency=.2,
                 TextXAlignment=Enum.TextXAlignment.Right,AutoButtonColor=false,BorderSizePixel=0})
             new("UICorner",b,{CornerRadius=UDim.new(0,6)})
@@ -15373,7 +15394,7 @@ local function main()
             connect(b.MouseButton1Click,function() if target then Tools.SetMode(mode~=item[1] and item[1] or nil) end end)
         end
         status=label(toolbar,Color3.fromRGB(45,45,45))
-        status.TextColor3=Color3.new(1,1,1) status.Position=UDim2.fromOffset(-59,35) status.Size=UDim2.fromOffset(toolbarWidth+59,22) status.Visible=false
+        status.TextColor3=Color3.new(1,1,1) status.Position=UDim2.fromOffset(toolbarWidth+4,0) status.Size=UDim2.fromOffset(160,22) status.Visible=false
         makeGuiControls() makePartControls()
         connect(Explorer.Selection.Changed,selectionChanged)
         connect(service.UserInputService.InputBegan,function(input)
@@ -44075,12 +44096,9 @@ Main = (function()
 				if not Main.MainGuiOpen and startTime == Main.MainGuiCloseTime then Main.MainGui.OpenButton.MainFrame.Visible = false end
 			end)()
 		else
-			Main.MainGuiMouseEvent = service.UserInputService.InputBegan:Connect(function(input)
-				if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and not Lib.CheckMouseInGui(Main.MainGui.OpenButton) and not Lib.CheckMouseInGui(Main.MainGui.OpenButton.MainFrame) then
-
-					Main.SetMainGuiOpen(false)
-				end
-			end)
+			-- 主菜单打开后不再因点击外部自动关闭，必须手动点 Close 关闭，
+			-- 否则无法点击屏幕左边的移动/缩放/旋转工具按钮。
+			if Main.MainGuiMouseEvent then Main.MainGuiMouseEvent:Disconnect() Main.MainGuiMouseEvent=nil end
 		end
 	end
 
