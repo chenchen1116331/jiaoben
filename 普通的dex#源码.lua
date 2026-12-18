@@ -6110,6 +6110,7 @@ local function main()
     local UI={}
     local roots, ignored={},setmetatable({}, {__mode="k"})
     local language="English"
+    local autoTranslate=false
     -- Display-only translation: common Roblox / English words -> Chinese.
     -- These helpers NEVER assign to real Instance properties. Callers use the
     -- returned text for UI labels (Explorer names, Properties value boxes) only.
@@ -6181,6 +6182,19 @@ local function main()
         checkbox="复选框", equals="等于", call="调用", calls="调用", arrow="箭头", query="查询", unavailable="不可用", operation="操作", hook="钩子",
         expand="展开", collapse="折叠", fire="触发", removed="已移除", must="必须", fallback="回退", physical="物理", background="背景", absolute="绝对",
         ["repeat"]="重复", ["end"]="结束", ["local"]="本地", ["function"]="函数", ["return"]="返回", ["then"]="那么", ["else"]="否则", ["for"]="对于", ["while"]="当", ["do"]="执行", ["if"]="如果", ["in"]="在", ["and"]="和", ["or"]="或", ["not"]="不",
+        ["player"]="玩家", ["character"]="角色", ["humanoid"]="人形", ["root"]="根", ["torso"]="躯干", ["head"]="头", ["face"]="脸", ["hand"]="手", ["foot"]="脚", ["arm"]="手臂", ["leg"]="腿",
+        ["left"]="左", ["right"]="右", ["upper"]="上", ["lower"]="下", ["lowerbody"]="下半身", ["upperbody"]="上半身", ["clothing"]="服装", ["shirt"]="上衣", ["pants"]="裤子", ["hat"]="帽子", ["hair"]="头发", ["accessory"]="配饰",
+        ["animate"]="动画", ["animation"]="动画", ["animator"]="动画器", ["pose"]="姿势", ["idle"]="待机", ["walk"]="行走", ["run"]="奔跑", ["jump"]="跳跃", ["sit"]="坐下", ["fall"]="下落", ["swim"]="游泳", ["climb"]="攀爬", ["death"]="死亡", ["respawn"]="重生",
+        ["part"]="部件", ["mesh"]="网格", ["meshpart"]="网格部件", ["wedge"]="楔形", ["corner"]="角", ["baseplate"]="底板", ["block"]="方块", ["sphere"]="球体", ["cylinder"]="圆柱", ["torus"]="圆环", ["truss"]="桁架", ["shape"]="形状",
+        ["lighting"]="光照", ["workspace"]="工作区", ["camera"]="摄像机", ["terrain"]="地形", ["spawn"]="出生", ["location"]="位置", ["attachment"]="附件", ["bone"]="骨骼", ["constraint"]="约束", ["motor"]="马达", ["hinge"]="铰链", ["spring"]="弹簧", ["weld"]="焊接", ["align"]="对齐", ["orient"]="朝向",
+        ["particle"]="粒子", ["emitter"]="发射器", ["trail"]="拖尾", ["beam"]="光束", ["decal"]="贴花", ["texture"]="纹理", ["sound"]="声音", ["music"]="音乐", ["bloom"]="泛光", ["shadow"]="阴影", ["reflection"]="反射",
+        ["gui"]="界面", ["screen"]="屏幕", ["surface"]="表面", ["billboard"]="广告牌", ["frame"]="框架", ["label"]="标签", ["button"]="按钮", ["textbox"]="文本框", ["image"]="图片", ["scroll"]="滚动", ["canvas"]="画布", ["viewport"]="视口", ["panel"]="面板", ["tab"]="标签页", ["grid"]="网格", ["card"]="卡片", ["slider"]="滑块", ["dropdown"]="下拉框",
+        ["script"]="脚本", ["localscript"]="本地脚本", ["modulescript"]="模块脚本", ["event"]="事件", ["function"]="函数", ["remote"]="远程", ["remoteevent"]="远程事件", ["remotefunction"]="远程函数", ["bindable"]="可绑定", ["callback"]="回调", ["signal"]="信号", ["thread"]="线程", ["task"]="任务",
+        ["value"]="值", ["number"]="数字", ["string"]="字符串", ["bool"]="布尔", ["integer"]="整数", ["float"]="浮点", ["double"]="双精度", ["object"]="对象", ["instance"]="实例", ["array"]="数组", ["dictionary"]="字典", ["table"]="表",
+        ["server"]="服务器", ["client"]="客户端", ["player"]="玩家", ["service"]="服务", ["storage"]="存储", ["replicated"]="复制", ["starter"]="初始", ["core"]="核心", ["network"]="网络", ["http"]="网络", ["web"]="网页", ["analytics"]="分析", ["telemetry"]="遥测", ["marketplace"]="市场", ["asset"]="资源", ["inventory"]="物品栏", ["avatar"]="头像", ["chat"]="聊天", ["friend"]="好友", ["group"]="群组", ["team"]="队伍",
+        ["controller"]="控制器", ["manager"]="管理器", ["handler"]="处理器", ["provider"]="提供者", ["module"]="模块", ["factory"]="工厂", ["builder"]="构建器", ["loader"]="加载器", ["config"]="配置", ["settings"]="设置", ["database"]="数据库", ["datastore"]="数据存储", ["cache"]="缓存", ["queue"]="队列", ["pool"]="池", ["service"]="服务",
+        ["get"]="获取", ["set"]="设置", ["add"]="添加", ["remove"]="移除", ["delete"]="删除", ["create"]="创建", ["update"]="更新", ["send"]="发送", ["receive"]="接收", ["request"]="请求", ["response"]="响应", ["invoke"]="调用", ["connect"]="连接", ["disconnect"]="断开", ["clone"]="克隆", ["destroy"]="销毁", ["find"]="查找", ["wait"]="等待", ["spawn"]="生成", ["start"]="启动", ["stop"]="停止", ["enable"]="启用", ["disable"]="禁用", ["show"]="显示", ["hide"]="隐藏", ["select"]="选择", ["reset"]="重置", ["clear"]="清空", ["copy"]="复制", ["move"]="移动", ["rotate"]="旋转",
+        ["main"]="主", ["sub"]="子", ["root"]="根", ["child"]="子级", ["children"]="子级", ["parent"]="父级", ["default"]="默认", ["normal"]="普通", ["special"]="特殊", ["primary"]="主要", ["secondary"]="次要", ["active"]="活动", ["enabled"]="已启用", ["disabled"]="已禁用", ["visible"]="可见", ["hidden"]="隐藏", ["selected"]="已选", ["total"]="总计", ["count"]="数量", ["index"]="索引", ["mode"]="模式", ["state"]="状态", ["type"]="类型", ["kind"]="种类", ["level"]="等级", ["rank"]="等级", ["score"]="分数",
     }
     for key, value in pairs(displayZh) do
         local lower = key:lower()
@@ -6301,33 +6315,40 @@ local function main()
         local lower = key:lower()
         if not wordParts[lower] then wordParts[lower] = value end
     end
-    -- Translate a token by greedily matching wordParts keys left to right,
-    -- case-insensitively. Longest-match-first keeps multi-letter roots intact
-    -- (GamepadService -> Gamepad + Service) without relying on capital letters,
-    -- so lower-case values work too. Any unmatched letter aborts the whole token
-    -- and returns nil, leaving unknown English words untouched.
+    -- Lenient root translation: translate every wordParts root that matches,
+    -- keep unmatched letters in their original case. Minimum match length is 3
+    -- so tiny function words (a/to/in/on) never chop ordinary English words.
     local function translateByWordParts(word)
         local low = word:lower()
-        if wordParts[low] then return wordParts[low] end
-        local out, i, n = {}, 1, #low
+        if wordParts[low] or displayZh[low] then return wordParts[low] or displayZh[low] end
+        local out, i, n, translated = {}, 1, #low, false
         while i <= n do
-            if low:sub(i, i) == "_" then
+            local ch = low:sub(i, i)
+            if ch == "_" or ch == "-" or ch == "." or ch == " " then
+                out[#out + 1] = ch
                 i = i + 1
             else
                 local matched
                 for j = n, i, -1 do
-                    local candidate = low:sub(i, j)
-                    if wordParts[candidate] then
-                        matched = candidate
-                        break
+                    if j - i + 1 >= 3 then
+                        local candidate = low:sub(i, j)
+                        if wordParts[candidate] or displayZh[candidate] then
+                            matched = candidate
+                            break
+                        end
                     end
                 end
-                if not matched then return nil end
-                out[#out + 1] = wordParts[matched]
-                i = i + #matched
+                if matched then
+                    out[#out + 1] = wordParts[matched] or displayZh[matched]
+                    translated = true
+                    i = i + #matched
+                else
+                    out[#out + 1] = word:sub(i, i)
+                    i = i + 1
+                end
             end
         end
-        if #out == 0 then return nil end
+        if not translated then return nil end
         return table.concat(out)
     end
     local function translateWords(text)
@@ -6458,9 +6479,32 @@ local function main()
         UI.RefreshProperties()
         return language
     end
+    function UI.SetAutoTranslate(value)
+        autoTranslate=value and true or false
+        Settings.AutoTranslate=autoTranslate
+        UI.SetLanguage(autoTranslate and "中文" or "English")
+        return autoTranslate
+    end
+    function UI.IsAutoTranslate()
+        return autoTranslate
+    end
     function UI.Init()
         Settings.TranslateProperties=Settings.TranslateProperties~=false
-        UI.SetLanguage(Settings.Language)
+        autoTranslate=Settings.AutoTranslate==true
+        UI.SetLanguage(autoTranslate and "中文" or (Settings.Language or "English"))
+        local ok, RunService=pcall(function() return game:GetService("RunService") end)
+        if ok and RunService then
+            local acc=0
+            RunService.Heartbeat:Connect(function(dt)
+                if not autoTranslate then return end
+                acc=acc+dt
+                if acc<1 then return end
+                acc=0
+                for _, state in pairs(roots) do
+                    for _, entry in ipairs(state.Entries) do pcall(render,entry) end
+                end
+            end)
+        end
     end
     function UI.Destroy()
         for _, state in pairs(roots) do for _, c in ipairs(state.Connections) do c:Disconnect() end end
@@ -15380,6 +15424,20 @@ local function main()
         connect(toggleButton.MouseButton1Click,function()
             toolsUIEnabled=not toolsUIEnabled
             toolbar.Visible=toolsUIEnabled
+        end)
+        local translateButton=new("TextButton",toolbarGui,{Name="AutoTranslateToggle",Position=UDim2.new(0,4,0.5,-toolbarHeight/2-68),Size=UDim2.fromOffset(toolbarWidth,28),
+            Text="翻译：关",TextSize=15,Font=Enum.Font.SourceSansBold,TextColor3=Color3.new(1,1,1),BackgroundTransparency=.2,BackgroundColor3=Color3.fromRGB(45,45,45),BorderSizePixel=0})
+        new("UICorner",translateButton,{CornerRadius=UDim.new(0,6)})
+        local function refreshTranslateLabel()
+            local on=Main.Localization and Main.Localization.IsAutoTranslate and Main.Localization.IsAutoTranslate()
+            translateButton.Text=on and "翻译：开" or "翻译：关"
+            translateButton.BackgroundColor3=on and Color3.fromRGB(40,120,60) or Color3.fromRGB(45,45,45)
+        end
+        refreshTranslateLabel()
+        connect(translateButton.MouseButton1Click,function()
+            if not (Main.Localization and Main.Localization.SetAutoTranslate) then return end
+            Main.Localization.SetAutoTranslate(not Main.Localization.IsAutoTranslate())
+            refreshTranslateLabel()
         end)
         for i,item in ipairs(modes) do
             local b=new("TextButton",toolbar,{Name=item[1],Position=UDim2.fromOffset(0,(i-1)*(buttonHeight+buttonGap)),Size=UDim2.fromOffset(buttonWidth,buttonHeight),
