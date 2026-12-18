@@ -15070,7 +15070,8 @@ local function main()
         if target and not target.Parent then selectionChanged() end
         if openButton and toolbar then
             toolbar.Visible=Main.MainGuiOpen
-            toolbar.Position=UDim2.fromOffset(openButton.AbsolutePosition.X,openButton.AbsolutePosition.Y+openButton.AbsoluteSize.Y+4)
+            local anchor = openButton:FindFirstChild("MainFrame") or openButton
+            toolbar.Position=UDim2.fromOffset(anchor.AbsolutePosition.X, anchor.AbsolutePosition.Y - 32 - 4)
         end
         local show=updateVisuals() and visibleGui(target)
         box.Visible=show and true or false
@@ -15095,7 +15096,7 @@ local function main()
     end
     Tools.Init = function(button)
         openButton=button originalPosition=button.Position
-        -- Keep the left-aligned button in place; the toolbar renders to its right.
+        -- Keep the left-aligned button in place; the toolbar renders above the main menu.
         button.Position=originalPosition
         toolbarGui=new("ScreenGui",nil,{ResetOnSpawn=false,DisplayOrder=Main.DisplayOrders.Core+2,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
         Lib.ShowGui(toolbarGui)
