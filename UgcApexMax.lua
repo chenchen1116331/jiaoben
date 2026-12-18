@@ -1,10 +1,9 @@
 --[[
-  UgcApex Max · 全自动无界面版 v2.0
+  UgcApex Max · 移动端手动版 v2.2（功能手动开启，反检测常开）
   PlaceId 100439867534934 | JobId 7ea95179-5a55-4e8c-9ce9-38de3358f7d3
-  执行即全部开启:
-    自瞄 / 静默自瞄 / 弹道改写(魔术子弹+散射+预测) / 穿墙射线(Raycast劫持) /
-    鼠标Hit劫持 / 屏幕射线劫持 / 透视ESP / 自动开火 / Hitbox扩大 /
-    无敌(锁血+免伤钩子+死亡拦截) / 穿墙(X按住) / 飞行(F) / 传送(G/H) / 反检测(常开)
+  默认状态: 所有作弊功能默认关闭，由游戏内左侧面板手动开启；反检测功能常开且不可关闭。
+    面板开关: 自瞄 / 静默(含弹道改写+穿墙射线+准星劫持) / 开火 / 透视 / 无敌 / 模型扩大 /
+              穿墙 / 飞行(+▲升▼降) / 点选传送 / 自动领奖 / 传送最近敌 / 卸载
   按键: X 按住穿墙 | F 飞行开关 | G 传送到鼠标光标点 | H 传送到最近敌人 | RightCtrl 一键卸载恢复
   需执行器支持: hookfunction / hookmetamethod / newcclosure / Drawing / mousemoverel
 ]]
@@ -43,15 +42,22 @@ end
 local state = {
 	running = true,
 	combat = true,
-	silent = true,
-	wallbang = true,
-	silentRay = true,
-	mouseHook = true,
-	godMode = true,
-	esp = true,
-	hitbox = true,
+	silent = false,
+	wallbang = false,
+	silentRay = false,
+	mouseHook = false,
+	godMode = false,
+	esp = false,
+	hitbox = false,
+	aimOn = false,
+	autoFire = false,
+	autoClaim = false,
 	fly = false,
+	flyUp = false,
+	flyDown = false,
 	noclipHold = false,
+	noclipToggle = false,
+	tapTeleport = false,
 	teleporting = false,
 	adminLock = false,
 	cooldownUntil = 0,
@@ -602,7 +608,7 @@ RunService.Heartbeat:Connect(function()
 	if not state.running then return end
 	local char = LocalPlayer.Character
 	if not char then return end
-	local want = state.fly or state.noclipHold or state.teleporting
+	local want = state.fly or state.noclipHold or state.noclipToggle or state.teleporting
 	if want then
 		if not noclipActive then
 			noclipActive = true
@@ -641,17 +647,21 @@ local function flyStep(dt)
 	if not root or not hum then return end
 	local cam = workspace.CurrentCamera
 	if not cam then return end
-	local dir = Vector3.zero
 	local cf = cam.CFrame
+	local dir = Vector3.zero
+	local mv = UserInputService:GetMoveVector()
+	if mv and mv.Magnitude > 0.05 then
+		dir = dir + cf.RightVector * mv.X + cf.LookVector * (-mv.Z)
+	end
 	if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir = dir + cf.LookVector end
 	if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir = dir - cf.LookVector end
 	if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir = dir + cf.RightVector end
 	if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir = dir - cf.RightVector end
-	if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0, 1, 0) end
-	if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir - Vector3.new(0, 1, 0) end
-	local speed = 70
+	if UserInputService:IsKeyDown(Enum.KeyCode.Space) or state.flyUp then dir = dir + Vector3.new(0, 1, 0) end
+	if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or state.flyDown then dir = dir - Vector3.new(0, 1, 0) end
+	local speed = 65
 	pcall(function()
-		hum.PlatformStand = true
+		hum.PlatformStand = false
 		root.AssemblyLinearVelocity = Vector3.zero
 		if dir.Magnitude > 0 then
 			root.CFrame = root.CFrame + dir.Unit * speed * dt
@@ -885,6 +895,7 @@ end
 -- ============================================================
 local mouseMoveRel = (type(mousemoverel) == "function") and mousemoverel or nil
 local mouse1clickFn = (type(mouse1click) == "function") and mouse1click or nil
+local isTouch = UserInputService.TouchEnabled
 local function fireClientOnce()
 	if mouse1clickFn then
 		pcall(mouse1clickFn)
@@ -914,7 +925,7 @@ RunService.RenderStepped:Connect(function(dt)
 		pcall(installViewportHooks)
 	end
 	flyStep(dt)
-	if state.combat and not isPaused() then
+	if state.combat and not isPaused() and (state.aimOn or state.silent) then
 		local bestPlr, bestData = getBestTarget()
 		aim.targetPlr, aim.targetData = bestPlr, bestData
 		if bestPlr and bestData then
@@ -927,17 +938,29 @@ RunService.RenderStepped:Connect(function(dt)
 		aim.targetPlr, aim.targetData, aim.targetPos, aim.targetPart = nil, nil, nil, nil
 	end
 	if aim.targetData and cam and state.combat and not isPaused() then
-		local sp, onScreen = cam:WorldToViewportPoint(aim.targetData.pos)
-		local vp = cam.ViewportSize
-		local center = Vector2.new(vp.X / 2, vp.Y / 2)
-		if mouseMoveRel and onScreen and sp.Z > 0 then
-			local alpha = math.clamp(aim.smoothness * 18 * dt, 0, 1)
-			pcall(mouseMoveRel, (sp.X - center.X) * alpha, (sp.Y - center.Y) * alpha)
+		if state.aimOn then
+			if mouseMoveRel and not isTouch then
+				local sp, onScreen = cam:WorldToViewportPoint(aim.targetData.pos)
+				local vp = cam.ViewportSize
+				local center = Vector2.new(vp.X / 2, vp.Y / 2)
+				if onScreen and sp.Z > 0 then
+					local alpha = math.clamp(aim.smoothness * 18 * dt, 0, 1)
+					pcall(mouseMoveRel, (sp.X - center.X) * alpha, (sp.Y - center.Y) * alpha)
+				end
+			else
+				-- 移动端 / 无 mousemoverel：直接平滑转动镜头锁定目标
+				local camPos = cam.CFrame.Position
+				local want = CFrame.lookAt(camPos, aim.targetData.pos)
+				local alpha = math.clamp(10 * dt, 0, 1)
+				cam.CFrame = cam.CFrame:Lerp(want, alpha)
+			end
 		end
-		local now = os.clock()
-		if now - lastFire >= aim.fireRate then
-			lastFire = now
-			fireClientOnce()
+		if state.autoFire then
+			local now = os.clock()
+			if now - lastFire >= aim.fireRate then
+				lastFire = now
+				fireClientOnce()
+			end
 		end
 	end
 	if state.esp then updateEsp() end
@@ -983,6 +1006,251 @@ UserInputService.InputEnded:Connect(function(input, gpe)
 end)
 
 -- ============================================================
+-- 移动端触控 UI（默认全开，可点击切换 / 拖动面板）
+-- ============================================================
+local destroy
+local uiHandle
+local syncFns = {}
+do
+	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+	local old = playerGui:FindFirstChild("ApexMaxUI")
+	if old then old:Destroy() end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ApexMaxUI"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 60
+	gui.Parent = playerGui
+	uiHandle = gui
+
+	local layer = Instance.new("TextButton")
+	layer.Name = "TapLayer"
+	layer.Text = ""
+	layer.AutoButtonColor = false
+	layer.BackgroundTransparency = 1
+	layer.Size = UDim2.new(1, 0, 1, 0)
+	layer.Position = UDim2.new(0, 0, 0, 0)
+	layer.ZIndex = 1
+	layer.Visible = false
+	layer.Parent = gui
+	layer.InputBegan:Connect(function(input)
+		if not state.tapTeleport then return end
+		if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		local pos = input.Position
+		BYPASS_RAY = true
+		local ok, ray = pcall(function() return cam:ScreenPointToRay(pos.X, pos.Y) end)
+		if not ok or not ray then
+			BYPASS_RAY = false
+			return
+		end
+		local okR, hit = pcall(function()
+			if not rayExcludeType then return nil end
+			local params = RaycastParams.new()
+			params.FilterType = rayExcludeType
+			params.FilterDescendantsInstances = { LocalPlayer.Character }
+			return workspace:Raycast(ray.Origin, ray.Direction * 4000, params)
+		end)
+		BYPASS_RAY = false
+		if okR and hit then
+			teleportTo(hit.Position)
+		end
+	end)
+
+	local panel = Instance.new("Frame")
+	panel.Name = "Panel"
+	panel.Size = UDim2.new(0, 176, 0, 324)
+	panel.Position = UDim2.new(0, 10, 0, 70)
+	panel.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+	panel.BackgroundTransparency = 0.1
+	panel.BorderSizePixel = 0
+	panel.Active = true
+	panel.ZIndex = 10
+	panel.Parent = gui
+	local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 10); pc.Parent = panel
+	local ps = Instance.new("UIStroke"); ps.Color = Color3.fromRGB(90, 200, 140); ps.Thickness = 1; ps.Transparency = 0.35; ps.Parent = panel
+
+	local title = Instance.new("TextButton")
+	title.Name = "Title"
+	title.Size = UDim2.new(1, 0, 0, 28)
+	title.Position = UDim2.new(0, 0, 0, 0)
+	title.BackgroundTransparency = 1
+	title.AutoButtonColor = false
+	title.Text = "APEX MAX  ·  拖动"
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 13
+	title.TextColor3 = Color3.fromRGB(120, 235, 170)
+	title.ZIndex = 11
+	title.Parent = panel
+
+	local dragging, dragStart, panelStart = false, nil, nil
+	title.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart = Vector2.new(input.Position.X, input.Position.Y)
+			panelStart = panel.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local dx = input.Position.X - dragStart.X
+			local dy = input.Position.Y - dragStart.Y
+			panel.Position = UDim2.new(panelStart.X.Scale, panelStart.X.Offset + dx, panelStart.Y.Scale, panelStart.Y.Offset + dy)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
+
+	local grid = Instance.new("Frame")
+	grid.Name = "Grid"
+	grid.BackgroundTransparency = 1
+	grid.Position = UDim2.new(0, 6, 0, 30)
+	grid.Size = UDim2.new(1, -12, 1, -60)
+	grid.ZIndex = 11
+	grid.Parent = panel
+	local gl = Instance.new("UIGridLayout")
+	gl.CellSize = UDim2.new(0, 78, 0, 32)
+	gl.CellPadding = UDim2.new(0, 6, 0, 6)
+	gl.SortOrder = Enum.SortOrder.LayoutOrder
+	gl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	gl.Parent = grid
+
+	local order = 0
+	local function makeBtn(text, getter, setter)
+		order = order + 1
+		local b = Instance.new("TextButton")
+		b.LayoutOrder = order
+		b.Text = text
+		b.Font = Enum.Font.GothamMedium
+		b.TextSize = 12
+		b.TextColor3 = Color3.fromRGB(240, 240, 240)
+		b.BackgroundColor3 = Color3.fromRGB(55, 58, 66)
+		b.BorderSizePixel = 0
+		b.AutoButtonColor = true
+		b.ZIndex = 12
+		b.Parent = grid
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = b
+		local function sync()
+			local on = getter()
+			b.Text = text .. (on and " 开" or " 关")
+			b.BackgroundColor3 = on and Color3.fromRGB(38, 120, 85) or Color3.fromRGB(55, 58, 66)
+		end
+		b.Activated:Connect(function()
+			setter(not getter())
+			sync()
+		end)
+		sync()
+		syncFns[#syncFns + 1] = sync
+		return b, sync
+	end
+
+	makeBtn("自瞄", function() return state.aimOn end, function(v) state.aimOn = v end)
+	makeBtn("静默", function() return state.silent end, function(v)
+		state.silent = v
+		state.wallbang = v
+		state.silentRay = v
+		state.mouseHook = v
+	end)
+	makeBtn("开火", function() return state.autoFire end, function(v) state.autoFire = v end)
+	makeBtn("透视", function() return state.esp end, function(v) state.esp = v end)
+	makeBtn("无敌", function() return state.godMode end, function(v) state.godMode = v end)
+	makeBtn("模型扩大", function() return state.hitbox end, function(v) state.hitbox = v end)
+	makeBtn("穿墙", function() return state.noclipToggle end, function(v) state.noclipToggle = v end)
+	makeBtn("飞行", function() return state.fly end, function(v) state.fly = v end)
+	makeBtn("点选传送", function() return state.tapTeleport end, function(v)
+		state.tapTeleport = v
+		layer.Visible = v
+	end)
+	makeBtn("自动领奖", function() return state.autoClaim end, function(v) state.autoClaim = v end)
+
+	order = order + 1
+	local up = Instance.new("TextButton")
+	up.LayoutOrder = order
+	up.Text = "▲ 升(按住)"
+	up.Font = Enum.Font.GothamMedium
+	up.TextSize = 11
+	up.TextColor3 = Color3.fromRGB(240, 240, 240)
+	up.BackgroundColor3 = Color3.fromRGB(48, 60, 76)
+	up.BorderSizePixel = 0
+	up.ZIndex = 12
+	up.Parent = grid
+	local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0, 6); uc.Parent = up
+	up.ButtonDown:Connect(function() state.flyUp = true end)
+	up.ButtonUp:Connect(function() state.flyUp = false end)
+
+	order = order + 1
+	local down = Instance.new("TextButton")
+	down.LayoutOrder = order
+	down.Text = "▼ 降(按住)"
+	down.Font = Enum.Font.GothamMedium
+	down.TextSize = 11
+	down.TextColor3 = Color3.fromRGB(240, 240, 240)
+	down.BackgroundColor3 = Color3.fromRGB(48, 60, 76)
+	down.BorderSizePixel = 0
+	down.ZIndex = 12
+	down.Parent = grid
+	local dc = Instance.new("UICorner"); dc.CornerRadius = UDim.new(0, 6); dc.Parent = down
+	down.ButtonDown:Connect(function() state.flyDown = true end)
+	down.ButtonUp:Connect(function() state.flyDown = false end)
+
+	order = order + 1
+	local tpBtn = Instance.new("TextButton")
+	tpBtn.LayoutOrder = order
+	tpBtn.Text = "传送最近敌"
+	tpBtn.Font = Enum.Font.GothamMedium
+	tpBtn.TextSize = 11
+	tpBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
+	tpBtn.BackgroundColor3 = Color3.fromRGB(110, 80, 30)
+	tpBtn.BorderSizePixel = 0
+	tpBtn.ZIndex = 12
+	tpBtn.Parent = grid
+	local tc = Instance.new("UICorner"); tc.CornerRadius = UDim.new(0, 6); tc.Parent = tpBtn
+	tpBtn.Activated:Connect(function()
+		local p = nearestEnemyPos()
+		if p then teleportTo(p) end
+	end)
+
+	order = order + 1
+	local unloadBtn = Instance.new("TextButton")
+	unloadBtn.LayoutOrder = order
+	unloadBtn.Text = "卸载"
+	unloadBtn.Font = Enum.Font.GothamMedium
+	unloadBtn.TextSize = 11
+	unloadBtn.TextColor3 = Color3.fromRGB(255, 210, 210)
+	unloadBtn.BackgroundColor3 = Color3.fromRGB(120, 44, 44)
+	unloadBtn.BorderSizePixel = 0
+	unloadBtn.ZIndex = 12
+	unloadBtn.Parent = grid
+	local unc = Instance.new("UICorner"); unc.CornerRadius = UDim.new(0, 6); unc.Parent = unloadBtn
+	unloadBtn.Activated:Connect(function()
+		if destroy then destroy() end
+	end)
+
+	local footer = Instance.new("TextLabel")
+	footer.Size = UDim2.new(1, 0, 0, 22)
+	footer.Position = UDim2.new(0, 0, 1, -24)
+	footer.BackgroundTransparency = 1
+	footer.Text = "反检测: 常开 | 功能需手动开启"
+	footer.Font = Enum.Font.Gotham
+	footer.TextSize = 10
+	footer.TextColor3 = Color3.fromRGB(150, 155, 165)
+	footer.ZIndex = 11
+	footer.Parent = panel
+
+	task.spawn(function()
+		while state.running do
+			task.wait(0.25)
+			for _, fn in ipairs(syncFns) do pcall(fn) end
+		end
+	end)
+end
+
+-- ============================================================
 -- 反检测（常开）
 -- ============================================================
 local function safeFireRemote(name, ...)
@@ -1011,13 +1279,15 @@ local function safeFireRemote(name, ...)
 end
 
 task.spawn(function()
-	task.wait(3)
 	while state.running do
-		for _, n in ipairs({ "ClaimDaily", "ClaimGroup", "ClaimMission" }) do
-			if not isPaused() then safeFireRemote(n) end
-			task.wait(rand(0.4, 1.1))
+		task.wait(2)
+		if state.autoClaim and not isPaused() then
+			for _, n in ipairs({ "ClaimDaily", "ClaimGroup", "ClaimMission" }) do
+				safeFireRemote(n)
+				task.wait(rand(0.4, 1.1))
+			end
+			task.wait(rand(240, 320))
 		end
-		task.wait(rand(240, 320))
 	end
 end)
 
@@ -1145,10 +1415,14 @@ end)
 -- 清理 / 卸载
 -- ============================================================
 local destroyed = false
-local function destroy()
+destroy = function()
 	if destroyed then return end
 	destroyed = true
 	state.running = false
+	if uiHandle then
+		pcall(function() uiHandle:Destroy() end)
+		uiHandle = nil
+	end
 	state.combat, state.silent, state.wallbang, state.silentRay, state.mouseHook = false, false, false, false, false
 	state.godMode, state.esp, state.hitbox, state.fly, state.noclipHold, state.teleporting = false, false, false, false, false, false
 	pcall(function()
@@ -1175,5 +1449,5 @@ end
 if GENV then
 	GENV.__UgcApexMax = { destroy = destroy, state = state, aim = aim }
 end
-print("[ApexMax] 已启动：无界面，所有功能常开（自瞄/静默/穿墙射线/无敌/透视/自动开火/穿墙/飞行/传送/反检测）")
+print("[ApexMax] 已启动：所有功能默认关闭，请在左侧面板手动开启；反检测常开")
 print("[ApexMax] 按键: X 按住穿墙 | F 飞行 | G 传送鼠标点 | H 传送最近敌人 | RightCtrl 卸载")
