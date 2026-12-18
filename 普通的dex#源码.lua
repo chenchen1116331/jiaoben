@@ -6142,6 +6142,65 @@ local function main()
         local lower = key:lower()
         if not displayZh[lower] then displayZh[lower] = value end
     end
+    -- Shared English word/root -> Chinese map used as a fallback by the display-only
+    -- translators below. Keys are Title Case; lookups are case-insensitive.
+    local wordParts = {
+        Service="服务", Gamepad="游戏手柄", Generation="生成", Generic="通用", Challenge="挑战",
+        Group="组", Gui="界面", Registry="注册", Haptic="触觉", Harmony="和谐", Heap="堆",
+        Profiler="分析器", Heatmap="热图", Http="HTTP", Rbx="Roblox", Api="API",
+        Material="材质", Network="网络", Client="客户端", Platform="平台", Libraries="库",
+        Replicated="复制", Core="核心", Packages="包", Allow="允许", Third="第三",
+        Party="方", Sales="销售", Auto="自动", Throttling="节流", Fall="掉落",
+        Height="高度", Enabled="已启用", Input="输入", Sink="接收", Next="下一",
+        Solver="求解器", Automatic="自动", Default="默认", Explorer="资源管理器", Icon="图标",
+        Content="内容", Ugc="用户生成内容", Leaderstats="排行榜统计", Coin="金币", Stat="统计",
+        Gear="装备", Dark="深", Stone="石", Grey="灰", Baseplate="底板", First="第一",
+        Current="当前", Camera="摄像机", Run="运行", Time="时间", Insert="插入", Point="点",
+        Visible="可见", Transparency="透明度", Color="颜色", Size="尺寸", Position="位置",
+        Rotation="旋转", Velocity="速度", Sound="声音", Music="音乐", Animation="动画",
+        Script="脚本", Event="事件", Function="函数", Value="值", Number="数字", String="字符串",
+        Bool="布尔", Object="对象", Instance="实例", Folder="文件夹", Model="模型", Part="部件",
+        Player="玩家", Character="角色", Team="队伍", Backpack="背包", Lighting="光照",
+        Workspace="工作区", Storage="存储", Server="服务器", Starter="初始", Screen="屏幕",
+        Surface="表面", Billboard="公告板", Text="文本", Image="图片", Button="按钮",
+        Label="标签", Frame="框架", Scroll="滚动", Selection="选择", Highlight="高亮",
+        Prompt="提示", Click="点击", Detector="检测器", Attachment="附件", Bone="骨骼",
+        Constraint="约束", Hinge="铰链", Spring="弹簧", Weld="焊接", Align="对齐",
+        Orientation="朝向", Motor="马达", Particle="粒子", Emitter="发射器", Trail="拖尾",
+        Beam="光束", Light="灯光", Decal="贴花", Terrain="地形", Spawn="出生", Location="位置",
+        Tool="工具", Accessory="配饰", Shirt="上衣", Pants="裤子", Remote="远程",
+        Bindable="可绑定", Brick="砖块", Plastic="塑料", Wood="木头", Metal="金属", Water="水",
+        Animator="动画器",
+    }
+    -- Translate a token by greedily matching wordParts keys left to right,
+    -- case-insensitively. Longest-match-first keeps multi-letter roots intact
+    -- (GamepadService -> Gamepad + Service) without relying on capital letters,
+    -- so lower-case values work too. Any unmatched letter aborts the whole token
+    -- and returns nil, leaving unknown English words untouched.
+    local function translateByWordParts(word)
+        local low = word:lower()
+        if wordParts[low] then return wordParts[low] end
+        local out, i, n = {}, 1, #low
+        while i <= n do
+            if low:sub(i, i) == "_" then
+                i = i + 1
+            else
+                local matched
+                for j = n, i, -1 do
+                    local candidate = low:sub(i, j)
+                    if wordParts[candidate] then
+                        matched = candidate
+                        break
+                    end
+                end
+                if not matched then return nil end
+                out[#out + 1] = wordParts[matched]
+                i = i + #matched
+            end
+        end
+        if #out == 0 then return nil end
+        return table.concat(out)
+    end
     local function translateWords(text)
         if language ~= "中文" or type(text) ~= "string" then return text end
         return (text:gsub("%a+", function(word)
@@ -6150,6 +6209,8 @@ local function main()
             if displayZh[cap] then return displayZh[cap] end
             local low = word:lower()
             if displayZh[low] then return displayZh[low] end
+            local partHit = translateByWordParts(word)
+            if partHit then return partHit end
             local pieces, joined = {}, ""
             for piece in word:gmatch("%u%l*") do
                 pieces[#pieces + 1] = piece
@@ -6188,7 +6249,15 @@ local function main()
     function UI.TranslateProperty(source, isCategory)
         if language~="中文" or Settings.TranslateProperties==false then return source end
         local dictionary=isCategory and categoryZh or propertyZh
-        return dictionary[source] or source
+        local hit = dictionary[source]
+        if hit then return hit end
+        if type(source) ~= "string" then return source end
+        -- Fallback: translate property names such as AllowThirdPartySales by roots,
+        -- preserving spaces/punctuation/digits and leaving unknown words untouched.
+        return (source:gsub("%a+", function(word)
+            if wordParts[word:lower()] then return wordParts[word:lower()] end
+            return translateByWordParts(word) or word
+        end))
     end
     function UI.RefreshProperties()
         local properties=Apps.Properties
@@ -11151,7 +11220,8 @@ local function main()
 					local newEntry = entryFrame:Clone()
 					newEntry.BackgroundColor3 = self.Theme.HighlightColor
 					newEntry.EntryName.TextColor3 = self.Theme.TextColor
-					newEntry.EntryName.Text = item.Name
+					local rawEntryName = tostring(item.Name)
+					newEntry.EntryName.Text = (Main.Localization and Main.Localization.TranslateInstanceName and Main.Localization.TranslateInstanceName(rawEntryName)) or rawEntryName
 					newEntry.Shortcut.Text = item.Shortcut
 					if item.Disabled then
 						newEntry.EntryName.TextColor3 = Color3.new(150/255,150/255,150/255)
