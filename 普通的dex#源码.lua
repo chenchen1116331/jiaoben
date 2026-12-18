@@ -6111,6 +6111,10 @@ local function main()
     local roots, ignored={},setmetatable({}, {__mode="k"})
     local language="English"
     local autoTranslate=false
+    -- v2 翻译缓存：避免心跳每次 render 重复执行 gsub 与词根贪心匹配。
+    -- 语言非中文时 translateWords 直接返回原文，不写入缓存。
+    local translateCache = {}
+    local translateCacheCount = 0
     -- Display-only translation: common Roblox / English words -> Chinese.
     -- These helpers NEVER assign to real Instance properties. Callers use the
     -- returned text for UI labels (Explorer names, Properties value boxes) only.
@@ -6311,26 +6315,209 @@ local function main()
         ["name"]="名称", ["parent"]="父级", ["class"]="类", ["rotation"]="旋转", ["orientation"]="朝向", ["transparency"]="透明度", ["visible"]="可见", ["enabled"]="已启用", ["font"]="字体", ["anchor"]="锚点", ["border"]="边框", ["foreground"]="前景",
         ["default"]="默认", ["normal"]="普通", ["special"]="特殊", ["main"]="主", ["sub"]="子", ["root"]="根", ["child"]="子级", ["children"]="子级", ["index"]="索引", ["count"]="数量", ["number"]="数字", ["string"]="字符串", ["integer"]="整数", ["double"]="双精度", ["array"]="数组", ["table"]="表", ["dictionary"]="字典", ["object"]="对象", ["instance"]="实例", ["reference"]="引用", ["kind"]="种类", ["mode"]="模式", ["state"]="状态", ["error"]="错误", ["warning"]="警告", ["message"]="消息", ["log"]="日志", ["debug"]="调试",
     }
+    -- v2 增强词库：覆盖 Roblox 服务、实例类、属性枚举、动作词根与游戏开发词。
+    -- 取值为中文；Title Case 键在下方 merge 时补 lowercase 键，保证大小写不敏感。
+    local extraParts = {
+        -- Roblox 服务与系统
+        Players="玩家服务", PlayerService="玩家服务", Workspace="工作区",
+        ReplicatedFirst="优先复制", ReplicatedStorage="复制存储", ServerStorage="服务器存储",
+        ServerScriptService="服务器脚本服务", StarterGui="初始界面", StarterPack="初始背包",
+        StarterPlayer="初始玩家", StarterCharacterScripts="初始角色脚本", StarterPlayerScripts="初始玩家脚本",
+        Lighting="光照", SoundService="声音服务", TweenService="补间服务", RunService="运行服务",
+        ContextActionService="上下文动作服务", UserInputService="用户输入服务", HttpService="网络服务",
+        MarketplaceService="市场服务", TeleportService="传送服务", DataStoreService="数据存储服务",
+        MemoryStoreService="内存存储服务", MessagingService="消息服务", GroupService="群组服务",
+        BadgeService="徽章服务", AssetService="资源服务", InsertService="插入服务",
+        ContentProvider="内容提供器", CollectionService="集合服务", Debris="碎片",
+        PathfindingService="寻路服务", PhysicsService="物理服务", NavMesh="导航网格",
+        TestService="测试服务", LogService="日志服务", AnalyticsService="分析服务",
+        LocalizationService="本地化服务", TextService="文本服务", GuiService="界面服务",
+        VRService="虚拟现实服务", PolicyService="策略服务", FraudDetection="欺诈检测",
+        RobloxReplicatedStorage="Roblox复制存储", CoreGui="核心界面", CorePackages="核心包",
+        -- 类与实例
+        BasePart="基础部件", MeshPart="网格部件", WedgePart="楔形部件",
+        CornerWedgePart="角楔部件", TrussPart="桁架部件", SpawnLocation="出生点",
+        HumanoidRootPart="人形根部件", Animator="动画器",
+        AnimationController="动画控制器", Bone="骨骼",
+        WeldConstraint="焊接约束", HingeConstraint="铰链约束", SpringConstraint="弹簧约束",
+        AlignPosition="位置对齐", AlignOrientation="朝向对齐",
+        BodyVelocity="刚体速度", BodyGyro="刚体陀螺", LinearVelocity="线性速度",
+        AngularVelocity="角速度", Sparkles="闪光",
+        Trail="拖尾", Beam="光束",
+        SurfaceGui="表面界面", BillboardGui="公告板界面", ScreenGui="屏幕界面",
+        TextLabel="文本标签", TextButton="文本按钮", ImageLabel="图片标签",
+        ImageButton="图片按钮", ScrollingFrame="滚动框架",
+        CanvasGroup="画布组", ViewportFrame="视口框架", UIGradient="界面渐变",
+        UICorner="界面圆角", UIStroke="界面描边", UIPadding="界面内边距",
+        UIListLayout="界面列表布局", UIGridLayout="界面网格布局", UIPageLayout="界面分页布局",
+        UIStackLayout="界面堆叠布局", UITableLayout="界面表格布局", UIFlexLayout="界面弹性布局",
+        UIConstraint="界面约束", UIScale="界面缩放", UIAspectRatioConstraint="界面宽高比约束",
+        UISizeConstraint="界面尺寸约束", UITextSizeConstraint="界面文字尺寸约束",
+        ProximityPrompt="邻近提示", SelectionBox="选择框", SelectionSphere="选择球",
+        BoxHandleAdornment="盒体装饰",
+        RemoteEvent="远程事件", RemoteFunction="远程函数", UnreliableRemoteEvent="不可靠远程事件",
+        BindableEvent="可绑定事件", BindableFunction="可绑定函数", ModuleScript="模块脚本",
+        LocalScript="本地脚本", LuaSourceContainer="Lua源码容器",
+        Folder="文件夹", Configuration="配置",
+        ObjectValue="对象值", StringValue="字符串值", NumberValue="数值",
+        BoolValue="布尔值", IntValue="整数值", Color3Value="颜色值",
+        Vector3Value="向量值", CFrameValue="坐标值", BrickColorValue="砖块颜色值",
+        DataModel="数据模型", HopperBin="工具栏容器",
+        BodyColors="身体颜色", HumanoidDescription="人形描述",
+        Sky="天空", Atmosphere="大气", Fog="雾",
+        Sun="太阳", Moon="月亮", Star="星星", Clouds="云",
+        -- 属性与枚举
+        Vector2="二维向量", Vector4="四维向量",
+        UDim="界面尺寸", UDim2="界面尺寸二",
+        Rect="矩形", Region3="三维区域", NumberRange="数值范围",
+        DataType="数据类型", EnumItem="枚举项", PhysicalProperties="物理属性",
+        CollisionGroup="碰撞组", CanTouch="可触摸",
+        Archivable="可存档", Locked="已锁定",
+        AlwaysOnTop="置顶", ResetOnSpawn="重生时重置",
+        ZIndex="层级索引", ZIndexBehavior="层级行为",
+        TextScaled="文字缩放", TextWrapped="文字换行", TextTruncate="文字截断",
+        TextXAlignment="文字水平对齐", TextYAlignment="文字垂直对齐",
+        Font="字体", FontFace="字面", ImageRectOffset="图片矩形偏移",
+        BorderSizePixel="边框像素大小", CornerRadius="圆角半径",
+        FillDirection="填充方向", HorizontalAlignment="水平对齐", VerticalAlignment="垂直对齐",
+        SortOrder="排序顺序", LayoutOrder="布局顺序", Padding="内边距",
+        ScaleType="缩放类型", SliceCenter="切片中心",
+        AutoLocalize="自动本地化", RootLocalizationTable="根本地化表", LocalizationTable="本地化表",
+        Interactable="可交互", MaxActivationDistance="最大激活距离", RequiresLineOfSight="需要视线",
+        HoldDuration="按住时长", ClickOffset="点击偏移", KeyCode="按键码",
+        UserInputType="用户输入类型", EasingStyle="缓动样式", EasingDirection="缓动方向",
+        RepeatCount="重复次数", Priority="优先级", RunContext="运行上下文",
+        -- 动作与状态词根，含 2 字符
+        ["ad"]="广告", ["ui"]="界面", ["id"]="标识", ["hp"]="生命值",
+        ["mp"]="魔法值", ["xp"]="经验值", ["ai"]="人工智能", ["fps"]="帧率",
+        ["cpu"]="处理器", ["gpu"]="显卡", ["api"]="接口", ["db"]="数据库",
+        ["io"]="输入输出", ["ok"]="确定", ["go"]="前往", ["is"]="是",
+        ["to"]="到", ["of"]="的", ["on"]="开", ["off"]="关",
+        ["up"]="上", ["down"]="下", ["left"]="左", ["right"]="右",
+        ["add"]="添加", ["get"]="获取", ["set"]="设置", ["del"]="删除", ["put"]="放置",
+        ["can"]="可以", ["has"]="拥有", ["was"]="曾是", ["are"]="是", ["not"]="不",
+        ["any"]="任意", ["all"]="全部", ["one"]="一", ["two"]="二", ["three"]="三",
+        ["first"]="第一", ["last"]="最后", ["next"]="下一个", ["prev"]="上一个",
+        ["min"]="最小", ["max"]="最大", ["avg"]="平均", ["sum"]="总和",
+        ["new"]="新", ["old"]="旧", ["cur"]="当前", ["tmp"]="临时", ["ref"]="引用",
+        ["val"]="值", ["num"]="数字", ["str"]="字符串", ["obj"]="对象",
+        ["evt"]="事件", ["func"]="函数", ["var"]="变量", ["arg"]="参数", ["ret"]="返回",
+        ["err"]="错误", ["msg"]="消息", ["cmd"]="命令", ["cfg"]="配置", ["btn"]="按钮",
+        ["lbl"]="标签", ["img"]="图片", ["txt"]="文本", ["pan"]="面板", ["win"]="窗口",
+        ["scr"]="屏幕", ["dir"]="目录", ["file"]="文件", ["path"]="路径", ["name"]="名称",
+        ["type"]="类型", ["kind"]="种类", ["mode"]="模式", ["state"]="状态", ["data"]="数据",
+        ["info"]="信息", ["time"]="时间", ["date"]="日期", ["year"]="年", ["month"]="月",
+        ["day"]="天", ["hour"]="小时", ["sec"]="秒", ["ms"]="毫秒",
+        ["byte"]="字节", ["bit"]="位", ["kb"]="千字节", ["mb"]="兆字节", ["gb"]="吉字节",
+        -- 常见游戏开发词
+        Health="生命值", Damage="伤害", MaxHealth="最大生命值",
+        WalkSpeed="行走速度", JumpPower="跳跃力", HipHeight="臀部高度", PlatformStand="平台站立",
+        AutoJumpEnabled="自动跳跃启用", BreakJointsOnDeath="死亡时断裂关节",
+        BodyDepthScale="身体深度缩放", BodyWidthScale="身体宽度缩放", BodyHeightScale="身体高度缩放",
+        HeadScale="头部缩放", Limb="肢体",
+        Accoutrement="装饰品", Handle="手柄", PrimaryPart="主部件", Pivot="枢轴", Pivots="枢轴组",
+        Motor6D="六自由度马达", Joint="关节", Socket="插槽",
+        Ragdoll="布娃娃", Checkpoint="检查点", Spawner="生成器",
+        Leaderboard="排行榜", Stage="阶段", Round="回合", Match="比赛", Lobby="大厅",
+        Shop="商店", Quest="任务", Mission="使命", Objective="目标", Reward="奖励",
+        Currency="货币", Gems="宝石", XP="经验", Friendly="友好", Hostile="敌对",
+        Heal="治疗", Buff="增益", Debuff="减益", Skill="技能", Ability="能力",
+        Spell="法术", Power="力量", Item="物品", Weapon="武器", Armor="护甲",
+        Potion="药水", Consumable="消耗品", Equip="装备", Unequip="卸下", Use="使用",
+        Buy="购买", Sell="出售", Trade="交易", Drop="掉落", Pickup="拾取",
+        Collect="收集", Unlock="解锁", Progress="进度", Complete="完成",
+        Fail="失败", Victory="胜利", Defeat="战败", Timer="计时器",
+        Countdown="倒计时", Warmup="热身", Intermission="中场休息",
+        Arena="竞技场", Environment="环境", Weather="天气", Night="夜晚", Season="季节",
+        Volume="音量", Pitch="音高", Fade="淡入淡出", Mute="静音",
+    }
+    for k, v in pairs(extraParts) do
+        if not wordParts[k] then wordParts[k] = v end
+        local lower = tostring(k):lower()
+        if not wordParts[lower] then wordParts[lower] = v end
+        if not displayZh[k] then displayZh[k] = v end
+        if not displayZh[lower] then displayZh[lower] = v end
+    end
     for key, value in pairs(wordParts) do
         local lower = key:lower()
         if not wordParts[lower] then wordParts[lower] = value end
     end
-    -- Lenient root translation: translate every wordParts root that matches,
-    -- keep unmatched letters in their original case. Minimum match length is 3
-    -- so tiny function words (a/to/in/on) never chop ordinary English words.
+    -- v2 分词翻译：整词优先 -> 驼峰逐段 -> 分隔符分段 -> 词根贪心，门槛 2。
+    -- 未命中的字母原样保留；纯小写普通英文单词不拆成无意义碎片。
+    local function isSep(c)
+        return c == "_" or c == "-" or c == "." or c == " "
+    end
     local function translateByWordParts(word)
         local low = word:lower()
-        if wordParts[low] or displayZh[low] then return wordParts[low] or displayZh[low] end
+        -- 整词精确匹配优先，原样 / 大小写变体 / 小写。
+        if wordParts[word] then return wordParts[word] end
+        if displayZh[word] then return displayZh[word] end
+        if wordParts[low] then return wordParts[low] end
+        if displayZh[low] then return displayZh[low] end
+        -- 驼峰分词逐段翻译：HumanoidRootPart -> Humanoid / Root / Part。
+        -- 全部命中才拼接，任一段没命中就回退词根贪心。
+        local pieces, joined = {}, ""
+        for piece in word:gmatch("%u%l*%d*") do
+            pieces[#pieces + 1] = piece
+            joined = joined .. piece
+        end
+        if #pieces > 1 and joined == word then
+            local out, allHit = {}, true
+            for _, piece in ipairs(pieces) do
+                local pl = piece:lower()
+                local hit = wordParts[piece] or displayZh[piece] or wordParts[pl] or displayZh[pl]
+                if not hit then allHit = false break end
+                out[#out + 1] = hit
+            end
+            if allHit then return table.concat(out) end
+        end
+        -- 分隔符保留并分别翻译：下划线 / 点 / 空格 / 连字符。
+        if word:find("[_%.%- ]") then
+            local out, i, n, changed = {}, 1, #word, false
+            while i <= n do
+                local ch = word:sub(i, i)
+                if isSep(ch) then
+                    out[#out + 1] = ch
+                    i = i + 1
+                else
+                    local j = i
+                    while j <= n and not isSep(word:sub(j, j)) do j = j + 1 end
+                    local seg = word:sub(i, j - 1)
+                    local hit = translateByWordParts(seg)
+                    if hit then out[#out + 1] = hit changed = true else out[#out + 1] = seg end
+                    i = j
+                end
+            end
+            if changed then return table.concat(out) end
+            return nil
+        end
+        -- 纯小写普通英文单词保护：整词无命中且不含任何 >=3 词根时原样返回，
+        -- 不把 table / form 这类词拆成无意义碎片。
+        if word == low then
+            local hasLongRoot, len = false, #word
+            for a = 1, len do
+                for b = a + 2, len do
+                    if wordParts[low:sub(a, b)] or displayZh[low:sub(a, b)] then
+                        hasLongRoot = true
+                        break
+                    end
+                end
+                if hasLongRoot then break end
+            end
+            if not hasLongRoot then return nil end
+        end
+        -- 词根贪心：门槛降到 2，让 ad / ui / is / to / of / id / hp 参与匹配；
+        -- 从最长候选开始，数字在 low 中原样保留。
         local out, i, n, translated = {}, 1, #low, false
         while i <= n do
             local ch = low:sub(i, i)
-            if ch == "_" or ch == "-" or ch == "." or ch == " " then
+            if isSep(ch) then
                 out[#out + 1] = ch
                 i = i + 1
             else
                 local matched
                 for j = n, i, -1 do
-                    if j - i + 1 >= 3 then
+                    if j - i + 1 >= 2 then
                         local candidate = low:sub(i, j)
                         if wordParts[candidate] or displayZh[candidate] then
                             matched = candidate
@@ -6353,30 +6540,29 @@ local function main()
     end
     local function translateWords(text)
         if language ~= "中文" or type(text) ~= "string" then return text end
-        return (text:gsub("%a+", function(word)
+        local cached = translateCache[text]
+        if cached ~= nil then return cached end
+        local result = text:gsub("%a+", function(word)
+            if wordParts[word] then return wordParts[word] end
             if displayZh[word] then return displayZh[word] end
             local cap = word:sub(1, 1):upper() .. word:sub(2):lower()
             if displayZh[cap] then return displayZh[cap] end
+            if wordParts[cap] then return wordParts[cap] end
             local low = word:lower()
             if displayZh[low] then return displayZh[low] end
+            if wordParts[low] then return wordParts[low] end
             local partHit = translateByWordParts(word)
             if partHit then return partHit end
-            local pieces, joined = {}, ""
-            for piece in word:gmatch("%u%l*") do
-                pieces[#pieces + 1] = piece
-                joined = joined .. piece
-            end
-            if #pieces > 1 and joined == word then
-                local out, allHit = {}, true
-                for _, piece in ipairs(pieces) do
-                    local hit = displayZh[piece] or displayZh[piece:lower()]
-                    if not hit then allHit = false break end
-                    out[#out + 1] = hit
-                end
-                if allHit then return table.concat(out) end
-            end
             return word
-        end))
+        end)
+        -- 缓存上限 5000，超过即清空一次，防止长会话内存增长。
+        if translateCacheCount >= 5000 then
+            translateCache = {}
+            translateCacheCount = 0
+        end
+        translateCache[text] = result
+        translateCacheCount = translateCacheCount + 1
+        return result
     end
     function UI.TranslateInstanceName(name)
         return translateWords(name)
@@ -6498,7 +6684,7 @@ local function main()
             RunService.Heartbeat:Connect(function(dt)
                 if not autoTranslate then return end
                 acc=acc+dt
-                if acc<1 then return end
+                if acc<0.25 then return end
                 acc=0
                 for _, state in pairs(roots) do
                     for _, entry in ipairs(state.Entries) do pcall(render,entry) end
@@ -15439,6 +15625,33 @@ local function main()
             Main.Localization.SetAutoTranslate(not Main.Localization.IsAutoTranslate())
             refreshTranslateLabel()
         end)
+        local saveDumpButton=new("TextButton",toolbarGui,{Name="SaveServerDumpToggle",Position=UDim2.new(0,4,0.5,-toolbarHeight/2-104),Size=UDim2.fromOffset(toolbarWidth,28),
+            Text="保存文件",TextSize=15,Font=Enum.Font.SourceSansBold,TextColor3=Color3.new(1,1,1),BackgroundTransparency=.2,BackgroundColor3=Color3.fromRGB(45,45,45),BorderSizePixel=0})
+        new("UICorner",saveDumpButton,{CornerRadius=UDim.new(0,6)})
+        connect(saveDumpButton.MouseButton1Click,function()
+            local mod=Main.SaveServerDump
+            if not mod then
+                pcall(function() Main.SaveServerDump=Main.LoadModule("SaveServerDump") end)
+                mod=Main.SaveServerDump
+            end
+            if not mod or type(mod.Dump)~="function" then
+                if status then status.Text="保存失败：模块未加载" status.Visible=true end
+                return
+            end
+            if mod.Busy then return end
+            saveDumpButton.Text="保存中…"
+            local ok,pathOrErr=pcall(function() return mod:Dump() end)
+            if ok then
+                saveDumpButton.Text="保存完成"
+                local pth=tostring(pathOrErr or mod.LastPath or "ServerDump/")
+                print("[ServerDump] "..pth)
+                if status then status.Text="已保存 "..pth status.Visible=true end
+            else
+                saveDumpButton.Text="保存文件"
+                if status then status.Text="保存失败："..tostring(pathOrErr) status.Visible=true end
+            end
+            task.delay(2,function() if saveDumpButton.Parent then saveDumpButton.Text="保存文件" end end)
+        end)
         for i,item in ipairs(modes) do
             local b=new("TextButton",toolbar,{Name=item[1],Position=UDim2.fromOffset(0,(i-1)*(buttonHeight+buttonGap)),Size=UDim2.fromOffset(buttonWidth,buttonHeight),
                 Text=item[2],TextSize=16,TextScaled=false,Font=Enum.Font.SourceSansBold,TextTransparency=.2,BackgroundTransparency=.2,
@@ -15495,6 +15708,368 @@ end
 local module = {InitDeps=initDeps,InitAfterMain=function() end,Main=main}
 if gethsfuncs then _G.moduleData=module else return module end
 
+        end,
+["SaveServerDump"] = function()
+-- 把 Dex 可见的一切保存到执行器 workspace 的 ServerDump/ 目录。
+local Main, Lib, Settings, env, Apps, service, plr
+local function initDeps(data)
+    Main, Lib, Settings, env, Apps, service, plr = data.Main, data.Lib, data.Settings, data.env, data.Apps, data.service, data.plr
+end
+
+local WORKSPACE_CANDIDATES = {
+    "/storage/emulated/0/Delta/Workspace/",
+    "/storage/emulated/0/Trigon/Workspace/",
+    "/storage/emulated/0/Valyse/Workspace/",
+    "/storage/emulated/0/Evon/Workspace/",
+    "/storage/emulated/0/AWP/Workspace/",
+}
+
+local function pickFn(t, name)
+    if t and type(t[name]) == "function" then return t[name] end
+    local ok, g = pcall(function() return (getfenv and getfenv()) or _G end)
+    if not ok then g = _G end
+    local v = g and g[name]
+    if type(v) == "function" then return v end
+    return nil
+end
+
+local function getFS()
+    return {
+        writefile = pickFn(env, "writefile"),
+        appendfile = pickFn(env, "appendfile"),
+        makefolder = pickFn(env, "makefolder"),
+        isfolder = pickFn(env, "isfolder"),
+        isfile = pickFn(env, "isfile"),
+        decompile = pickFn(env, "decompile"),
+        getscriptbytecode = pickFn(env, "getscriptbytecode"),
+    }
+end
+
+local function executorName()
+    local n = ""
+    pcall(function()
+        local f = pickFn(_G, "identifyexecutor") or pickFn(env, "identifyexecutor")
+        if f then n = tostring(f()) end
+    end)
+    return n
+end
+
+local function valToString(v)
+    local t = (typeof and typeof(v)) or type(v)
+    if t == "Instance" then
+        local ok, n = pcall(function() return v:GetFullName() end)
+        return ok and n or tostring(v)
+    end
+    if t == "string" then return v end
+    local ok, s = pcall(tostring, v)
+    return ok and s or ("<"..tostring(t)..">")
+end
+
+local function readSource(obj, fs)
+    if fs.decompile then
+        local ok, src = pcall(fs.decompile, obj)
+        if ok and type(src) == "string" and #src > 0 then return src, "decompile" end
+    end
+    if fs.getscriptbytecode then
+        local ok, src = pcall(fs.getscriptbytecode, obj)
+        if ok and type(src) == "string" and #src > 0 then return src, "bytecode" end
+    end
+    local ok, src = pcall(function() return obj.Source end)
+    if ok and type(src) == "string" and #src > 0 then return src, "source" end
+    return "", "unavailable"
+end
+
+local function jsonEscape(s)
+    s = tostring(s)
+    s = s:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("\t", "\\t")
+    return '"'..s..'"'
+end
+
+local function collect(onProgress)
+    local fs = getFS()
+    local records, remotes, scripts, propStats = {}, {}, {}, {}
+    local descendants = {}
+    pcall(function() descendants = game:GetDescendants() end)
+    local total = #descendants
+    local remoteClasses = {RemoteEvent=true, RemoteFunction=true, UnreliableRemoteEvent=true, BindableEvent=true, BindableFunction=true}
+    local scriptClasses = {Script=true, LocalScript=true, ModuleScript=true}
+    for i, obj in ipairs(descendants) do
+        pcall(function()
+            local rec = {Index=i}
+            local okp, path = pcall(function() return obj:GetFullName() end)
+            rec.Path = okp and path or ("<"..tostring(obj)..">")
+            rec.Name = tostring(obj.Name)
+            rec.Class = tostring(obj.ClassName)
+            local okA, arch = pcall(function() return obj.Archivable end)
+            rec.Archivable = okA and tostring(arch) or "?"
+            local ancestors = {}
+            local cur = obj.Parent
+            while cur do
+                ancestors[#ancestors+1] = tostring(cur.Name).."["..tostring(cur.ClassName).."]"
+                cur = cur.Parent
+            end
+            rec.Ancestors = table.concat(ancestors, "/")
+            local childCount = 0
+            pcall(function() childCount = #obj:GetChildren() end)
+            rec.Children = childCount
+            local props = {}
+            local okProps, plist = pcall(function() return obj:GetProperties() end)
+            if okProps and type(plist) == "table" then
+                for _, p in ipairs(plist) do
+                    local pname = tostring(p)
+                    local oks, val = pcall(function() return obj[pname] end)
+                    props[#props+1] = pname.."="..(oks and valToString(val) or "<error>")
+                    propStats[pname] = (propStats[pname] or 0) + 1
+                end
+            end
+            rec.Props = props
+            rec.Source = ""
+            if remoteClasses[rec.Class] then
+                remotes[#remotes+1] = {Path=rec.Path, Class=rec.Class}
+            end
+            if scriptClasses[rec.Class] then
+                local src, how = readSource(obj, fs)
+                rec.Source = src
+                scripts[#scripts+1] = {Path=rec.Path, Class=rec.Class, Source=src, How=how}
+            end
+            records[#records+1] = rec
+        end)
+        if i % 200 == 0 then
+            if onProgress then onProgress(math.floor(i*100/(total>0 and total or 1))) end
+            task.wait()
+        end
+    end
+    if onProgress then onProgress(100) end
+    return records, remotes, scripts, propStats, total
+end
+
+local function buildReport(records, remotes, scripts, propStats, total, meta)
+    local md = {}
+    local function mw(s) md[#md+1] = s end
+    mw("# ServerDump 报告")
+    mw("")
+    mw("- 时间: "..meta.Time)
+    mw("- PlaceId: "..meta.PlaceId)
+    mw("- JobId: "..meta.JobId)
+    mw("- 玩家数: "..tostring(meta.Players))
+    mw("- 对象总数: "..tostring(total))
+    mw("- Remote 数: "..tostring(#remotes))
+    mw("- 脚本数: "..tostring(#scripts))
+    mw("- 执行器: "..meta.Executor)
+    mw("")
+    mw("## 对象树")
+    for _, r in ipairs(records) do
+        mw("- `"..r.Path.."` ["..r.Class.."] Name="..r.Name.." 子对象="..tostring(r.Children).." Archivable="..r.Archivable)
+        if #r.Props > 0 then mw("  - 属性: "..table.concat(r.Props, " | ")) end
+        if r.Ancestors ~= "" then mw("  - 祖先: "..r.Ancestors) end
+    end
+    mw("")
+    mw("## Remote 列表")
+    for _, r in ipairs(remotes) do mw("- ["..r.Class.."] `"..r.Path.."`") end
+    mw("")
+    mw("## 脚本源码")
+    for _, s in ipairs(scripts) do
+        mw("### `"..s.Path.."` ["..s.Class.."] 来源:"..s.How)
+        mw("```lua")
+        mw(s.Source)
+        mw("```")
+        mw("")
+    end
+    mw("## 属性统计")
+    local statList = {}
+    for k, v in pairs(propStats) do statList[#statList+1] = k.." = "..v end
+    table.sort(statList)
+    for _, line in ipairs(statList) do mw("- "..line) end
+    return table.concat(md, "\n")
+end
+
+local function buildJson(records, remotes, scripts, meta)
+    local j = {}
+    local function jw(s) j[#j+1] = s end
+    jw("{")
+    jw('"meta":{"time":'..jsonEscape(meta.Time)..',"placeId":'..jsonEscape(meta.PlaceId)..',"jobId":'..jsonEscape(meta.JobId)..',"players":'..tostring(meta.Players)..',"objects":'..tostring(meta.Objects)..',"remotes":'..tostring(#remotes)..',"scripts":'..tostring(#scripts)..',"executor":'..jsonEscape(meta.Executor)..'},')
+    jw('"objects":[')
+    for i, r in ipairs(records) do
+        if i > 1 then jw(",") end
+        jw('{"path":'..jsonEscape(r.Path)..',"name":'..jsonEscape(r.Name)..',"class":'..jsonEscape(r.Class)..',"archivable":'..jsonEscape(r.Archivable)..',"children":'..tostring(r.Children)..',"ancestors":'..jsonEscape(r.Ancestors)..',"props":{')
+        for pi, p in ipairs(r.Props) do
+            if pi > 1 then jw(",") end
+            local eq = p:find("=", 1, true)
+            local k = eq and p:sub(1, eq-1) or p
+            local v = eq and p:sub(eq+1) or ""
+            jw(jsonEscape(k)..":"..jsonEscape(v))
+        end
+        jw('},"source":'..jsonEscape(r.Source)..'}')
+    end
+    jw('],"remotes":[')
+    for i, r in ipairs(remotes) do
+        if i > 1 then jw(",") end
+        jw('{"path":'..jsonEscape(r.Path)..',"class":'..jsonEscape(r.Class)..'}')
+    end
+    jw('],"scripts":[')
+    for i, s in ipairs(scripts) do
+        if i > 1 then jw(",") end
+        jw('{"path":'..jsonEscape(s.Path)..',"class":'..jsonEscape(s.Class)..',"how":'..jsonEscape(s.How)..',"source":'..jsonEscape(s.Source)..'}')
+    end
+    jw("]}")
+    return table.concat(j, "\n")
+end
+
+local function buildTxt(records, remotes, scripts, meta)
+    local t = {}
+    local function tw(s) t[#t+1] = s end
+    tw("ServerDump "..meta.Time.." PlaceId="..meta.PlaceId.." JobId="..meta.JobId.." Objects="..tostring(meta.Objects).." Remotes="..tostring(#remotes).." Scripts="..tostring(#scripts))
+    tw("EXECUTOR: "..meta.Executor)
+    tw("=== OBJECTS ===")
+    for _, r in ipairs(records) do
+        tw(r.Path.." | "..r.Class.." | child="..tostring(r.Children).." | "..table.concat(r.Props, " | "))
+    end
+    tw("=== REMOTES ===")
+    for _, r in ipairs(remotes) do tw(r.Class.." "..r.Path) end
+    tw("=== SCRIPTS ===")
+    for _, s in ipairs(scripts) do
+        tw("--- "..s.Path.." ["..s.Class.."] ("..s.How..")")
+        tw(s.Source)
+    end
+    return table.concat(t, "\n")
+end
+
+local function buildExploit(remotes, gameName)
+    local o = {}
+    local function ow(s) o[#o+1] = s end
+    ow("-- ServerDump 利用骨架 · "..tostring(gameName).." · "..os.date("%Y-%m-%d %H:%M:%S"))
+    ow("-- CONFIG.DRY_RUN=true 时只打印不调用，确认参数后再关闭")
+    ow("local CONFIG={DRY_RUN=true,DEBUG=true}")
+    ow("local function resolve(path)")
+    ow("  local node=game")
+    ow("  for seg in string.gmatch(path,'[^%.]+') do")
+    ow("    if node==game then local ok,svc=pcall(function() return game:GetService(seg) end) node=ok and svc or game:FindFirstChild(seg)")
+    ow("    else node=node:FindFirstChild(seg) end")
+    ow("    if not node then return nil end")
+    ow("  end")
+    ow("  return node")
+    ow("end")
+    local used = {}
+    for i, r in ipairs(remotes) do
+        local nm = r.Path:match("([^%.]+)$") or "Remote"
+        local fn = nm:gsub("[^%w_]", "_")
+        if fn:match("^%d") then fn = "_"..fn end
+        if used[fn] then fn = fn.."_"..i end
+        used[fn] = true
+        local isFunc = (r.Class == "RemoteFunction" or r.Class == "BindableFunction")
+        local qpath = string.format("%q", r.Path)
+        ow("")
+        ow("-- "..r.Class.." "..r.Path)
+        ow("function "..fn.."(...)")
+        ow("  local obj=resolve("..qpath..") if not obj then return end")
+        if isFunc then
+            ow("  if CONFIG.DEBUG then print("..string.format("%q", "[>] InvokeServer "..r.Path)..",...) end")
+            ow("  if CONFIG.DRY_RUN then return end")
+            ow("  local ok,res=pcall(function() return obj:InvokeServer(...) end)")
+            ow("  if CONFIG.DEBUG then print("..string.format("%q", "[<] "..r.Path)..",ok,res) end return res")
+        else
+            ow("  if CONFIG.DEBUG then print("..string.format("%q", "[>] FireServer "..r.Path)..",...) end")
+            ow("  if CONFIG.DRY_RUN then return end")
+            ow("  pcall(function() obj:FireServer(...) end)")
+        end
+        ow("end")
+    end
+    return table.concat(o, "\n")
+end
+
+local function resolveAbsolute(fs, rel)
+    if fs.isfile then
+        for _, base in ipairs(WORKSPACE_CANDIDATES) do
+            local p = base..rel
+            local ok, ex = pcall(fs.isfile, p)
+            if ok and ex then return p end
+        end
+    end
+    local n = executorName()
+    local short = n:match("^[%a]+") or ""
+    if short ~= "" then
+        for _, base in ipairs(WORKSPACE_CANDIDATES) do
+            if base:lower():find(short:lower(), 1, true) then return base..rel end
+        end
+    end
+    if n:lower():find("delta", 1, true) then return WORKSPACE_CANDIDATES[1]..rel end
+    return WORKSPACE_CANDIDATES[1]..rel
+end
+
+local function writeFile(fs, name, content)
+    if not fs.writefile and not fs.appendfile then return nil, "writefile 不可用" end
+    if fs.makefolder then pcall(function() if not (fs.isfolder and fs.isfolder("ServerDump")) then fs.makefolder("ServerDump") end end) end
+    local rel = "ServerDump/"..name
+    local ok = false
+    if fs.writefile then
+        if #content <= 200000 or not fs.appendfile then
+            ok = pcall(fs.writefile, rel, content)
+        else
+            ok = pcall(fs.writefile, rel, "")
+            if ok then
+                local i = 1
+                while i <= #content do
+                    local chunk = content:sub(i, i+99999)
+                    if not pcall(fs.appendfile, rel, chunk) then ok = false break end
+                    i = i + 100000
+                    task.wait(0.02)
+                end
+            end
+            if not ok then ok = pcall(fs.writefile, rel, content) end
+        end
+    else
+        ok = pcall(fs.appendfile, rel, content)
+    end
+    if not ok then return nil, "写入失败（权限或路径不可用）" end
+    return rel
+end
+
+local function main()
+    local API = {Busy=false, LastPath=nil}
+    function API:Dump(onProgress)
+        if self.Busy then error("正在保存中") end
+        self.Busy = true
+        local ok, res = pcall(function()
+            local fs = getFS()
+            if not fs.writefile and not fs.appendfile then error("writefile/appendfile 不可用") end
+            local stamp = os.date("%Y%m%d_%H%M%S")
+            local records, remotes, scripts, propStats, total = collect(onProgress)
+            local players = 0
+            pcall(function() players = #game:GetService("Players"):GetPlayers() end)
+            local meta = {
+                Time = os.date("%Y-%m-%d %H:%M:%S"),
+                PlaceId = tostring(game.PlaceId),
+                JobId = tostring(game.JobId),
+                Players = players,
+                Objects = total,
+                Executor = executorName(),
+            }
+            local gameName = "game"
+            pcall(function() gameName = tostring(game.Name) end)
+            local files = {
+                {stamp..".md", buildReport(records, remotes, scripts, propStats, total, meta)},
+                {stamp..".json", buildJson(records, remotes, scripts, meta)},
+                {stamp..".txt", buildTxt(records, remotes, scripts, meta)},
+                {stamp.."_利用骨架.lua", buildExploit(remotes, gameName)},
+            }
+            local firstRel
+            for _, f in ipairs(files) do
+                local rel, err = writeFile(fs, f[1], f[2])
+                if not rel then error(err.." ("..f[1]..")") end
+                if not firstRel then firstRel = rel end
+            end
+            self.LastPath = firstRel and resolveAbsolute(fs, firstRel) or nil
+            return self.LastPath
+        end)
+        self.Busy = false
+        if not ok then error(res) end
+        return res
+    end
+    return API
+end
+
+local module = {InitDeps=initDeps, InitAfterMain=function() end, Main=main}
+if gethsfuncs then _G.moduleData=module else return module end
 end,
 ["FileManager"] = function()
 -- Executor Workspace file browser and text editor, using Dex's window system.
