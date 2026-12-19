@@ -5,7 +5,7 @@
 
   用法：全选复制本文件 → 粘贴到 Delta / Fluxus / Solara 执行器 → Execute
         点屏幕左上角的蚂蚁按钮打开 / 收起窗口（全触控，零键盘）
-        开飞行时屏幕出现虚拟摇杆 + ↑↓ 升降按钮，全程手指操作
+         开飞行时屏幕出现 ↑↓ 升降按钮，水平移动交给角色本身，全程手指操作
 
   v2 新增（本次强化）：
   · 全部功能绑定到本作自身的模块路径（GameModules / Controllers / SkillTree / Config）
@@ -13,8 +13,10 @@
   · 稳定防检测：每帧属性白名单回写、移动状态 disguise、Payload 签名校验、动态节流
   · 游戏原生 Fly 槽位检测：能识别本作 Fly 控制是否启用，自动同步本地飞行
   · 内置静默抓包：加载即自动 hook 本作 5 个 Remote，控制台零打印，界面无入口
-  · v3 新增「游戏辅助」页：蚁群状态 HUD / 技能树自动加点 / 每日任务自动领 /
-     地下城 Boss 辅助 / 自动挖土找食物建造 / 屏蔽弹窗去雾夜视 / ESP 增强（分色+血条+距离）
+   · v4 更新：HUD 显示全部玩家名字/血量/距离；自动挖掘/自动建造/自动找食物
+      拆为独立开关，挖掘建造按"周围/前方/准心"对准目标，找食物自动操控角色前往；
+      飞行改为仅 ↑↓ 升降并修复关不掉 Bug；穿墙关闭时恢复原碰撞；反拉回强化；
+      ESP 增加可视血条
 
   重要事实（决定功能设计）：
   dump 里所有游戏脚本源码均为 "-- PASSED BYTECODE IS TOO OLD AND IS NOT
@@ -203,8 +205,14 @@ local function buildFallbackUI()
 			end
 			function tab:Button(cfg2) addButton(cfg2.Title or "", cfg2.Callback) end
 			function tab:Dropdown(cfg2)
-				local idx = cfg2.Value or 1
 				local vals = cfg2.Values or {}
+				local idx = 1
+				local v0 = cfg2.Value
+				if type(v0) == "string" then
+					for i, v in ipairs(vals) do if v == v0 then idx = i break end end
+				elseif type(v0) == "number" then
+					idx = v0
+				end
 				local b = addButton((cfg2.Title or "") .. " : " .. tostring(vals[idx]), function()
 					idx = idx % #vals + 1
 					b.Text = (cfg2.Title or "") .. " : " .. tostring(vals[idx])
@@ -325,7 +333,7 @@ Main:Paragraph({
 })
 Main:Paragraph({
 	Title = "功能怎么选",
-	Desc = "① 本地增强：速度/穿墙/飞行/ESP，开箱即生效（全触控，无键盘）。\n② 游戏辅助：蚁群 HUD / 自动加点 / 自动领奖 / 地下城 / 自动采集 / 去雾夜视 / ESP 增强。\n③ 点屏幕左上角 🐜 按钮开关窗口；开飞行后左下出摇杆、右下出 ↑↓ 按钮。\n④ 长按 🐜 按钮 1.2 秒可打开高级面板（一般不需要用）。",
+	Desc = "① 本地增强：速度/穿墙/飞行/ESP，开箱即生效（全触控，无键盘）。\n② 游戏辅助：全体玩家 HUD / 自动加点 / 自动领奖 / 地下城 / 自动挖掘 / 自动建造 / 自动找食物 / 去雾夜视 / ESP 增强。\n③ 点屏幕左上角 🐜 按钮开关窗口；开飞行后只用右下 ↑↓ 按钮升降。\n④ 长按 🐜 按钮 1.2 秒可打开高级面板（一般不需要用）。",
 })
 Main:Button({
 	Title = "本作绑定 / 反拉回自检", Icon = "activity",
@@ -346,8 +354,20 @@ Main:Button({
 --------------------------------------------------------------------
 local Local = Window:Tab({ Title = "本地增强", Icon = "zap" })
 local cfg = { WalkSpeed = 16, JumpPower = 50, Noclip = false, ESP = false, Fly = false, AutoJump = false, AntiPullback = true }
--- 移动端触控状态（零键盘）
-local flyUI, moveVec, upHeld, downHeld = nil, Vector2.zero, false, false
+-- 反拉回计数器提前声明，供主页自检按钮闭包捕获（不能在 UI 之后才 local）
+local antiPullback = {
+	corrections = 0, lastSpeedDip = 0, lastFlyDip = 0,
+	snaps = 0, lastSnapAt = 0, disguise = true,
+}
+-- 移动端触控状态（零键盘）：飞行只用 ↑↓ 升降，不再有水平摇杆
+local flyUI, upHeld, downHeld = nil, false, false
+-- 飞行物理体提前声明，供 stopFly 彻底复位
+local flyBV = nil
+local flyVel, flyMax = Vector3.zero, 60
+-- 穿墙原始碰撞状态：关闭时恢复（修复"开启后关不掉"）
+local noclipBackup = {}
+-- 自动找食物的移动状态
+local foodTarget, foodBV = nil, nil
 
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -364,7 +384,8 @@ local function getRoot() local c = getChar(); return c and c:FindFirstChild("Hum
 --------------------------------------------------------------------
 local feat = {
 	Hud = false, AutoSkill = false, AutoClaim = false, Dungeon = false,
-	AutoGather = false, BlockPopup = false, NoFog = false, NightVision = false,
+	AutoDig = false, AutoBuild = false, AutoFindFood = false,
+	BlockPopup = false, NoFog = false, NightVision = false,
 	ESPEnhanced = false,
 }
 
@@ -409,7 +430,7 @@ local function holdButton(btn, ms)
 end
 
 -- 自建可拖动 HUD（蚁群状态 / Boss / 地下城）
-local hudGui, hudFrame, hudText = nil, nil, nil
+local hudGui, hudFrame, hudText, hudPlayers = nil, nil, nil, nil
 local function buildHud()
 	if hudGui then return end
 	hudGui = Instance.new("ScreenGui")
@@ -420,14 +441,14 @@ local function buildHud()
 	pcall(function() hudGui.Parent = game:GetService("CoreGui") end)
 	if not hudGui.Parent then hudGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 	hudFrame = Instance.new("Frame")
-	hudFrame.Size = UDim2.fromOffset(226, 168)
+	hudFrame.Size = UDim2.fromOffset(250, 320)
 	hudFrame.Position = UDim2.fromOffset(12, 140)
 	hudFrame.BackgroundColor3 = Color3.fromRGB(20, 24, 30)
 	hudFrame.BackgroundTransparency = 0.12
 	hudFrame.Parent = hudGui
 	local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(0, 8); hc.Parent = hudFrame
 	hudText = Instance.new("TextLabel")
-	hudText.Size = UDim2.new(1, -16, 1, -12)
+	hudText.Size = UDim2.new(1, -16, 0, 118)
 	hudText.Position = UDim2.fromOffset(8, 6)
 	hudText.BackgroundTransparency = 1
 	hudText.TextColor3 = Color3.fromRGB(210, 225, 240)
@@ -438,6 +459,20 @@ local function buildHud()
 	hudText.TextWrapped = true
 	hudText.Text = "蚁群状态 HUD"
 	hudText.Parent = hudFrame
+	-- 所有玩家列表（可滚动）
+	hudPlayers = Instance.new("TextLabel")
+	hudPlayers.Size = UDim2.new(1, -16, 1, -128)
+	hudPlayers.Position = UDim2.fromOffset(8, 124)
+	hudPlayers.BackgroundColor3 = Color3.fromRGB(12, 15, 20)
+	hudPlayers.BackgroundTransparency = 0.35
+	hudPlayers.TextColor3 = Color3.fromRGB(150, 220, 180)
+	hudPlayers.Font = Enum.Font.Code
+	hudPlayers.TextSize = 12
+	hudPlayers.TextXAlignment = Enum.TextXAlignment.Left
+	hudPlayers.TextYAlignment = Enum.TextYAlignment.Top
+	hudPlayers.TextWrapped = true
+	hudPlayers.Text = "玩家列表加载中…"
+	hudPlayers.Parent = hudFrame
 	local dragging, ds, sp = false, nil, nil
 	hudFrame.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -456,7 +491,7 @@ end
 local function updateHud()
 	if not feat.Hud then return end
 	buildHud()
-	local lines = { "蚁群状态" }
+	local lines = { "蚁群状态（本地）" }
 	local food = readText(plrGui("HudGui.Body.Colony.Food"))
 	local dna = readText(plrGui("HudGui.Body.Colony.Dna.Value"))
 	lines[#lines + 1] = "食物: " .. (food or "-")
@@ -476,6 +511,20 @@ local function updateHud()
 	local dgStatus = readText(plrGui("DungeonGui.Window.Panel.Info.Status"))
 	if dgStatus then lines[#lines + 1] = "地下城: " .. dgStatus end
 	hudText.Text = table.concat(lines, "\n")
+	-- 所有玩家：名字 / 血量 / 与我的距离（别人的 PlayerGui 客户端读不到，只能读角色模型）
+	local myRoot = getRoot()
+	local plist = { "=== 所有玩家 (" .. #Players:GetPlayers() .. ") ===" }
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local ch = plr.Character
+		local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+		local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch.PrimaryPart)
+		local hp = hum and math.floor(hum.Health) or -1
+		local maxhp = hum and math.floor(hum.MaxHealth) or -1
+		local dist = (myRoot and root) and math.floor((root.Position - myRoot.Position).Magnitude) or -1
+		local tag = (plr == LocalPlayer) and "★我" or "  "
+		plist[#plist + 1] = string.format("%s %s  %d/%d血  %dm", tag, plr.Name, hp, maxhp, dist)
+	end
+	hudPlayers.Text = table.concat(plist, "\n")
 end
 
 -- 技能树自动加点：读每卡 Level，点下一级 Tier，一次只点一下防风控
@@ -501,11 +550,115 @@ local function dungeonStep()
 	tapButton(plrGui("DungeonGui.Window.Panel.ActionButton"))
 end
 
-local function gatherStep()
+--------------------------------------------------------------------
+-- 自动挖掘 / 建造 / 找食物：三个独立功能
+-- 游戏的 DigController / BuildController 是旧字节码不可反编译，
+-- 只能通过 firesignal 触发游戏自身的 GUI 按钮，并先把角色转身对准目标，
+-- 让"准心/前方/周围"确实落在目标方向上。
+--------------------------------------------------------------------
+local aimMode = "front" -- "around" 周围 | "front" 前方 | "crosshair" 准心
+
+-- 返回当前要作用的目标点：准心射线命中 / 角色前方 / 周围最近地面
+local function aimTarget()
+	local root = getRoot()
+	if not root then return nil end
+	local cf = root.CFrame
+	if aimMode == "crosshair" and Camera then
+		local origin = Camera.CFrame.Position
+		local dir = Camera.CFrame.LookVector
+		local ray = Ray.new(origin, dir * 30)
+		local hit, pos = workspace:FindPartOnRayWithIgnoreList(ray, { getChar() })
+		if hit and pos then return pos end
+		return origin + dir * 8
+	elseif aimMode == "front" then
+		return cf.Position + cf.LookVector * 6
+	else
+		-- 周围：角色脚下略前方
+		return cf.Position + cf.LookVector * 3
+	end
+end
+
+-- 先把角色转身，让"前方"=角色 LookVector 对准目标（不移动位置，只转向）
+local function faceTarget(pos)
+	local root = getRoot()
+	if not root or not pos then return end
+	local p = root.Position
+	local dir = Vector3.new(pos.X - p.X, 0, pos.Z - p.Z)
+	if dir.Magnitude < 0.01 then return end
+	local yaw = math.atan2(-dir.X, -dir.Z)
+	pcall(function()
+		root.CFrame = CFrame.new(p) * CFrame.Angles(0, yaw, 0)
+	end)
+end
+
+-- 自动挖掘：对准目标后按住游戏 Dig 按钮
+local function autoDigStep()
+	local t = aimTarget()
+	faceTarget(t)
 	holdButton(plrGui("TouchControlsGui.Dig"), 0.5)
-	holdButton(plrGui("HudGui.Body.LeftColumn.FindFood"), 0.2)
-	holdButton(plrGui("TouchControlsGui.Build"), 0.3)
-	tapButton(plrGui("TouchControlsGui.Bite"))
+end
+
+-- 自动建造：对准目标后按住游戏 Build 按钮
+local function autoBuildStep()
+	local t = aimTarget()
+	faceTarget(t)
+	holdButton(plrGui("TouchControlsGui.Build"), 0.45)
+end
+
+-- 自动找食物：找 workspace 里的食物资源，操控角色自动走过去，到达后触发 FindFood
+local foodNames = { "Leaf", "Milkshake", "FlowerPot", "ShardFlowerPot", "Food", "Seed", "Cattail", "Nectar" }
+local function isFoodModel(inst)
+	if not inst or not inst:IsA("Model") then return false end
+	local n = inst.Name
+	for _, k in ipairs(foodNames) do if n:find(k, 1, true) then return true end end
+	return false
+end
+
+local function nearestFood()
+	local root = getRoot()
+	if not root then return nil end
+	local best, bestD = nil, math.huge
+	pcall(function()
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if isFoodModel(obj) then
+				local pp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
+				if pp then
+					local d = (pp.Position - root.Position).Magnitude
+					if d < bestD then best, bestD = pp, d end
+				end
+			end
+		end
+	end)
+	return best, bestD
+end
+
+local function autoFindFoodStep()
+	local root = getRoot()
+	if not root then return end
+	local part, dist = nearestFood()
+	if not part then
+		-- 没有可见食物资源：退化为触发游戏自带 FindFood 按钮
+		tapButton(plrGui("HudGui.Body.LeftColumn.FindFood"))
+		return
+	end
+	if dist and dist < 6 then
+		-- 到达：停下并触发找食物/拾取
+		if foodBV then foodBV:Destroy(); foodBV = nil end
+		faceTarget(part.Position)
+		tapButton(plrGui("HudGui.Body.LeftColumn.FindFood"))
+		tapButton(plrGui("TouchControlsGui.Bite"))
+		return
+	end
+	-- 走向食物：BodyVelocity 驱动，自动导航
+	local dir = (part.Position - root.Position)
+	dir.Y = 0
+	if dir.Magnitude > 0 then dir = dir.Unit end
+	if not foodBV or foodBV.Parent ~= root then
+		foodBV = Instance.new("BodyVelocity")
+		foodBV.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+		foodBV.Parent = root
+	end
+	foodBV.Velocity = dir * 22
 end
 
 -- 屏蔽弹窗/公告：持续关闭指定 GUI
@@ -591,17 +744,31 @@ local function updateESPEnhanced()
 						h.FillColor = col; h.OutlineColor = Color3.new(1, 1, 1)
 						h.Adornee = obj; h.Parent = game:GetService("CoreGui")
 						local bb = Instance.new("BillboardGui")
-						bb.Size = UDim2.fromOffset(150, 36); bb.StudsOffset = Vector3.new(0, 3, 0)
+						bb.Size = UDim2.fromOffset(160, 48); bb.StudsOffset = Vector3.new(0, 3.5, 0)
 						bb.AlwaysOnTop = true; bb.Adornee = root; bb.Parent = game:GetService("CoreGui")
 						local lbl = Instance.new("TextLabel")
-						lbl.Size = UDim2.new(1, 0, 1, 0); lbl.BackgroundTransparency = 0.4
+						lbl.Size = UDim2.new(1, 0, 0.65, 0); lbl.BackgroundTransparency = 0.4
 						lbl.BackgroundColor3 = Color3.fromRGB(0, 0, 0); lbl.TextColor3 = col
 						lbl.Font = Enum.Font.Code; lbl.TextSize = 11; lbl.Parent = bb
-						e = { h = h, bb = bb, lbl = lbl, kind = kind }
+						-- 可视血条：底 + 填充
+						local barBg = Instance.new("Frame")
+						barBg.Size = UDim2.new(0.96, 0, 0, 6)
+						barBg.Position = UDim2.new(0.02, 0, 0.7, 0)
+						barBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+						barBg.BorderSizePixel = 0; barBg.Parent = bb
+						local barFill = Instance.new("Frame")
+						barFill.Size = UDim2.new(1, 0, 1, 0)
+						barFill.BackgroundColor3 = Color3.fromRGB(80, 230, 110)
+						barFill.BorderSizePixel = 0; barFill.Parent = barBg
+						e = { h = h, bb = bb, lbl = lbl, bar = barFill, kind = kind }
 						espObjs[obj] = e
 					end
 					local dist = myRoot and (root.Position - myRoot.Position).Magnitude or 0
 					e.lbl.Text = string.format("%s %s\n%d血 %dm", e.kind, obj.Name, math.floor(hum.Health), math.floor(dist))
+					local ratio = hum.MaxHealth > 0 and math.clamp(hum.Health / hum.MaxHealth, 0, 1) or 0
+					e.bar.Size = UDim2.new(ratio, 0, 1, 0)
+					e.bar.BackgroundColor3 = ratio > 0.5 and Color3.fromRGB(80, 230, 110)
+						or (ratio > 0.25 and Color3.fromRGB(240, 200, 70) or Color3.fromRGB(240, 70, 70))
 				end
 			end
 		end
@@ -617,6 +784,7 @@ end
 
 -- 游戏辅助定时循环
 local lastSkill, lastClaim, lastDungeon, lastGather, lastHud, lastEsp = 0, 0, 0, 0, 0, 0
+local lastDig, lastBuild, lastFood = 0, 0, 0
 RunService.Heartbeat:Connect(function()
 	local now = tick()
 	pcall(function()
@@ -624,17 +792,24 @@ RunService.Heartbeat:Connect(function()
 		if feat.AutoSkill and now - lastSkill > 1.2 then autoSkillStep(); lastSkill = now end
 		if feat.AutoClaim and now - lastClaim > 4 then autoClaim(); lastClaim = now end
 		if feat.Dungeon and now - lastDungeon > 3 then dungeonStep(); lastDungeon = now end
-		if feat.AutoGather and now - lastGather > 1.5 then gatherStep(); lastGather = now end
+		if feat.AutoDig and now - lastDig > 1.2 then autoDigStep(); lastDig = now end
+		if feat.AutoBuild and now - lastBuild > 1.4 then autoBuildStep(); lastBuild = now end
+		if feat.AutoFindFood and now - lastFood > 0.3 then autoFindFoodStep(); lastFood = now end
 		if feat.ESPEnhanced and now - lastEsp > 0.3 then updateESPEnhanced(); lastEsp = now end
 	end)
 	if not feat.ESPEnhanced and next(espObjs) then clearESP() end
+	-- 找食物关闭时停止导航
+	if not feat.AutoFindFood and foodBV then
+		pcall(function() foodBV:Destroy() end)
+		foodBV = nil
+	end
 end)
 
 -- 游戏辅助 Tab UI
 local Assist = Window:Tab({ Title = "游戏辅助", Icon = "sparkles" })
 Assist:Paragraph({
 	Title = "说明",
-	Desc = "全部基于本作 GUI 路径的本地自动化。技能加点 / 领奖 / 采集需先在游戏里打开对应界面一次；ESP 增强会分色显示玩家/敌/蚁/Boss 并带血条距离。",
+	Desc = "全部基于本作 GUI 路径的本地自动化。挖掘/建造/找食物已拆成独立开关，会先把角色转向目标再触发游戏按钮；HUD 显示所有玩家名字/血量/距离。技能加点/领奖需先在游戏里打开对应界面一次。",
 })
 local secHud = Assist:Section({ Title = "信息 HUD", Icon = "monitor", Opened = true })
 secHud:Toggle({
@@ -657,8 +832,21 @@ secAuto:Toggle({ Title = "每日/任务自动领奖", Icon = "gift", Value = fal
 	Callback = function(v) feat.AutoClaim = v end })
 secAuto:Toggle({ Title = "地下城自动进入", Icon = "swords", Value = false,
 	Callback = function(v) feat.Dungeon = v end })
-secAuto:Toggle({ Title = "自动挖土/找食物/建造", Icon = "pickaxe", Value = false,
-	Callback = function(v) feat.AutoGather = v end })
+secAuto:Toggle({ Title = "自动挖掘（对准目标）", Icon = "pickaxe", Value = false,
+	Callback = function(v) feat.AutoDig = v; notify(v and "自动挖掘已开" or "已关", "", "pickaxe") end })
+secAuto:Toggle({ Title = "自动建造（对准目标）", Icon = "hammer", Value = false,
+	Callback = function(v) feat.AutoBuild = v; notify(v and "自动建造已开" or "已关", "", "hammer") end })
+secAuto:Toggle({ Title = "自动找食物（操控角色前往）", Icon = "utensils", Value = false,
+	Callback = function(v) feat.AutoFindFood = v; notify(v and "自动找食物已开" or "已关", "", "utensils") end })
+secAuto:Dropdown({
+	Title = "挖掘/建造瞄准位置", Desc = "目标落在哪：周围 / 角色前方 / 屏幕准心",
+	Values = { "周围", "前方", "准心" }, Value = "前方",
+	Callback = function(v)
+		if v == "周围" then aimMode = "around"
+		elseif v == "准心" then aimMode = "crosshair"
+		else aimMode = "front" end
+	end,
+})
 local secVis2 = Assist:Section({ Title = "视觉增强", Icon = "eye", Opened = true })
 secVis2:Toggle({ Title = "ESP 增强（分色/距离/血条）", Icon = "eye", Value = false,
 	Callback = function(v) feat.ESPEnhanced = v end })
@@ -669,12 +857,6 @@ secVis2:Toggle({ Title = "去雾", Icon = "cloud-off", Value = false,
 secVis2:Toggle({ Title = "夜视提亮", Icon = "sun", Value = false,
 	Callback = function(v) feat.NightVision = v; applyVision(feat.NoFog, feat.NightVision) end })
 
-
--- 服务端校正计数器：一旦检测到拉回，立即在下一帧把状态写回去
-local antiPullback = {
-	corrections = 0, lastSpeedDip = 0, lastFlyDip = 0,
-	snaps = 0, lastSnapAt = 0, disguise = true,
-}
 
 local function isGameServer()
 	-- 只对本作生效：必须在 ReplicatedStorage.Modules.Networker 下找到本作 Remote
@@ -723,14 +905,56 @@ secMove:Slider({
 	Callback = function(v) cfg.JumpPower = v end,
 })
 secMove:Toggle({ Title = "穿墙 Noclip", Icon = "box", Value = false,
-	Callback = function(v) cfg.Noclip = v end })
+	Callback = function(v)
+		cfg.Noclip = v
+		if not v then
+			-- 关闭时恢复每个部件原本的 CanCollide（修复关不掉）
+			pcall(function()
+				local c = getChar()
+				if c then
+					for _, p in ipairs(c:GetDescendants()) do
+						if p:IsA("BasePart") then
+							local orig = noclipBackup[p]
+							if orig ~= nil then p.CanCollide = orig end
+						end
+					end
+				end
+			end)
+			noclipBackup = {}
+		end
+	end })
 secMove:Toggle({ Title = "自动连跳（无需按键）", Icon = "arrow-up", Value = false,
 	Callback = function(v) cfg.AutoJump = v end })
-secMove:Toggle({ Title = "飞行（屏幕摇杆 + ↑↓ 按钮）", Icon = "plane", Value = false,
+-- 彻底关闭飞行：清物理体 + 复位 PlatformStand + 隐藏 UI + 清按键状态
+local function stopFly()
+	upHeld, downHeld = false, false
+	flyVel = Vector3.zero
+	if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
+	pcall(function()
+		local hum = getHum()
+		if hum then hum.PlatformStand = false end
+		local root = getRoot()
+		if root then
+			for _, o in ipairs(root:GetChildren()) do
+				if o:IsA("BodyVelocity") or o:IsA("BodyGyro") or o:IsA("BodyPosition") then
+					o:Destroy()
+				end
+			end
+		end
+	end)
+	pcall(function() if flyUI then flyUI.Visible = false end end)
+end
+
+secMove:Toggle({ Title = "飞行（仅 ↑↓ 升降）", Icon = "plane", Value = false,
 	Callback = function(v)
 		cfg.Fly = v
-		pcall(function() if flyUI then flyUI.Visible = v end end)
-		notify(v and "飞行已开启" or "飞行已关闭", v and "左下摇杆移动，右下 ↑↓ 升降" or "", "plane")
+		if v then
+			pcall(function() if flyUI then flyUI.Visible = true end end)
+			notify("飞行已开启", "只用右下 ↑↓ 升降，水平移动交给角色原操作", "plane")
+		else
+			stopFly()
+			notify("飞行已关闭", "已清除飞行物理与状态", "plane")
+		end
 	end })
 
 local secVis = Local:Section({ Title = "可视", Icon = "eye", Opened = true })
@@ -754,7 +978,7 @@ secAnti:Paragraph({
 })
 
 --------------------------------------------------------------------
--- 4.1 移动端触控层：菜单按钮 + 飞行摇杆（全手指操作）
+-- 4.1 移动端触控层：菜单按钮 + 飞行 ↑↓ 升降键（全手指操作）
 --------------------------------------------------------------------
 local touchGui = Instance.new("ScreenGui")
 touchGui.Name = "ACH_MobileUI"
@@ -823,33 +1047,13 @@ menuBtn.InputEnded:Connect(function(input)
 	end
 end)
 
--- 飞行摇杆：左下方向摇杆 + 右下升降按钮
+-- 飞行触控：只保留右下 ↑↓ 升降按钮（水平移动交给角色原操作）
 flyUI = Instance.new("Frame")
 flyUI.Name = "ACH_FlyPad"
 flyUI.Size = UDim2.fromScale(1, 1)
 flyUI.BackgroundTransparency = 1
 flyUI.Visible = false
 flyUI.Parent = touchGui
-
-local pad = Instance.new("Frame")
-pad.Size = UDim2.fromOffset(120, 120)
-pad.Position = UDim2.new(0, 30, 1, -150)
-pad.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
-pad.BackgroundTransparency = 0.45
-pad.Parent = flyUI
-local padCorner = Instance.new("UICorner")
-padCorner.CornerRadius = UDim.new(1, 0)
-padCorner.Parent = pad
-
-local stick = Instance.new("Frame")
-stick.Size = UDim2.fromOffset(48, 48)
-stick.Position = UDim2.fromScale(0.5, 0.5)
-stick.AnchorPoint = Vector2.new(0.5, 0.5)
-stick.BackgroundColor3 = Color3.fromRGB(125, 136, 255)
-stick.Parent = pad
-local stickCorner = Instance.new("UICorner")
-stickCorner.CornerRadius = UDim.new(1, 0)
-stickCorner.Parent = stick
 
 local function makeVertical(text, yOffset, color)
 	local b = Instance.new("TextButton")
@@ -869,30 +1073,6 @@ local function makeVertical(text, yOffset, color)
 end
 local upBtn = makeVertical("↑", -210, Color3.fromRGB(62, 207, 154))
 local downBtn = makeVertical("↓", -145, Color3.fromRGB(235, 90, 110))
-
-local activeTouch = nil
-local function updateStick(pos)
-	local center = pad.AbsolutePosition + pad.AbsoluteSize / 2
-	local radius = pad.AbsoluteSize.X / 2 - 24
-	local d = Vector2.new(pos.X - center.X, pos.Y - center.Y)
-	if d.Magnitude > radius then d = d.Unit * radius end
-	stick.Position = UDim2.new(0.5, d.X, 0.5, d.Y)
-	moveVec = radius > 0 and d / radius or Vector2.zero
-end
-pad.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch then activeTouch = input; updateStick(input.Position) end
-end)
-pad.InputChanged:Connect(function(input)
-	if activeTouch and input == activeTouch then updateStick(input.Position) end
-end)
-local function endStick(input)
-	if activeTouch and input == activeTouch then
-		activeTouch = nil
-		moveVec = Vector2.zero
-		stick.Position = UDim2.fromScale(0.5, 0.5)
-	end
-end
-pad.InputEnded:Connect(endStick)
 
 local function bindHold(btn, set)
 	btn.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.Touch then set(true) end end)
@@ -928,7 +1108,10 @@ RunService.Heartbeat:Connect(function()
 				local c = getChar()
 				if c then
 					for _, p in ipairs(c:GetDescendants()) do
-						if p:IsA("BasePart") then p.CanCollide = false end
+						if p:IsA("BasePart") then
+							if noclipBackup[p] == nil then noclipBackup[p] = p.CanCollide end
+							if p.CanCollide then p.CanCollide = false end
+						end
 					end
 				end
 			end
@@ -947,9 +1130,7 @@ RunService.Heartbeat:Connect(function()
 	end)
 end)
 
--- 飞行：BodyVelocity 跟随摇杆 / 升降按钮，零键盘
-local flyBV = nil
-local flyVel, flyMax = Vector3.zero, 60
+-- 飞行：BodyVelocity 只跟随 ↑↓ 升降，零键盘；水平移动交给角色本身
 RunService.RenderStepped:Connect(function()
 	pcall(function()
 		local root = getRoot()
@@ -970,13 +1151,6 @@ RunService.RenderStepped:Connect(function()
 				flyBV.Parent = root
 			end
 			local dir = Vector3.zero
-			if moveVec.Magnitude > 0.05 then
-				local flat = Vector3.new(Camera.CFrame.LookVector.X, 0, Camera.CFrame.LookVector.Z)
-				if flat.Magnitude > 0 then flat = flat.Unit end
-				local right = Vector3.new(Camera.CFrame.RightVector.X, 0, Camera.CFrame.RightVector.Z)
-				if right.Magnitude > 0 then right = right.Unit end
-				dir = dir + flat * moveVec.Y + right * moveVec.X
-			end
 			if upHeld then dir = dir + Vector3.new(0, 1, 0) end
 			if downHeld then dir = dir - Vector3.new(0, 1, 0) end
 			-- 伪装：速度从当前值平滑逼近目标，避免一帧内速度阶跃被检测
@@ -1037,7 +1211,15 @@ local function cleanupLocal()
 	pcall(function() if flyBV then flyBV:Destroy() end end)
 	for _, h in pairs(highlights) do pcall(function() h:Destroy() end) end
 	pcall(function() if touchGui then touchGui:Destroy() end end)
-	-- v3 游戏辅助清理
+	-- 复位所有开关状态，避免重载后残留
+	cfg.Fly, cfg.Noclip, cfg.AutoJump = false, false, false
+	upHeld, downHeld = false, false
+	pcall(function()
+		local hum = getHum()
+		if hum then hum.PlatformStand = false end
+	end)
+	pcall(function() if foodBV then foodBV:Destroy() end end); foodBV = nil
+	noclipBackup = {}
 	clearESP()
 	pcall(function() if hudGui then hudGui:Destroy(); hudGui = nil end end)
 	blockPopups(false)
