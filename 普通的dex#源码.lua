@@ -9039,6 +9039,13 @@ local function main()
 		local focussedOutput
 
 		LogService.MessageOut:Connect(function(msg, msgtype)
+		-- 过滤游戏框架噪音：随机命名模块 Line 1 的 nil 调用报错不在 Dex Console 显示
+		if msgtype == Enum.MessageType.MessageError and type(msg) == "string" then
+			local noiseScript = msg:match("^([%a%d]+):%s*attempt to call a nil value")
+			if noiseScript and #noiseScript >= 8 then
+				return
+			end
+		end
 			local formattedText = ""
 			local unformattedText = ""
 			local newOutputText = Console.OutputTemplate:Clone()
