@@ -331,6 +331,7 @@ r5 = function(v30)
 end
 
 r6 = function(v32, v33, v34)
+  if not v18 or not v18.Notify then return end
   c47(function()
     v18:Notify({ Title = "海妖头", Content = v32, Icon = v33 or "info", Duration = v34 or 3 })
   end)
@@ -597,8 +598,6 @@ r26 = function()
   if not v93 then return end
   local v94 = workspace and workspace.CurrentCamera
   if not v94 then return end
-  local v95 = v94:Raycast(v94.CFrame.Position, v93.Position - v94.CFrame.Position)
-  if v95 then return end
   local v96 = c52.lookAt(v94.CFrame.Position, v93.Position + c51(0, 1.5, 0))
   v94.CFrame = v94.CFrame:Lerp(v96, v17.AimStrength)
   v17.AimTarget = v93
@@ -679,7 +678,7 @@ r30 = function()
   if v7.Character then
     local v113 = v7.Character:FindFirstChild("HumanoidRootPart")
     if v113 then
-      v7.Character:SetPrimaryPartCFrame(c52(v112.Position + c51(3, 0, 3)))
+      v113.CFrame = c52(v112.Position + c51(3, 0, 3))
       r6("已传送到 " .. v109, "check", 3)
     end
   end
