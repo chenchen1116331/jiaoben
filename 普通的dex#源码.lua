@@ -6430,6 +6430,49 @@ local function main()
         Countdown="倒计时", Warmup="热身", Intermission="中场休息",
         Arena="竞技场", Environment="环境", Weather="天气", Night="夜晚", Season="季节",
         Volume="音量", Pitch="音高", Fade="淡入淡出", Mute="静音",
+        -- v4 补词：UI 动作与状态、缩写词根、Roblox 类/属性/枚举
+        Exit="退出", Rename="重命名", Duplicate="复制副本", Console="控制台",
+        Ascending="升序", Descending="降序", SortDirection="排序方向",
+        Collapse="折叠", Expand="展开", Undo="撤销", Redo="重做",
+        Insert="插入", Paste="粘贴", Cut="剪切", Copy="复制",
+        Save="保存", Refresh="刷新", Reset="重置", Apply="应用",
+        Confirm="确认", Cancel="取消", Delete="删除", Edit="编辑",
+        Search="搜索", Settings="设置", Language="语言", Help="帮助",
+        About="关于", Loading="加载中", Error="错误", Warning="警告",
+        Success="成功", Failed="失败", Enabled="已启用", Disabled="已禁用",
+        Select="选择", Clear="清空", Remove="移除", Export="导出",
+        Import="导入", Back="返回", Next="下一步", Previous="上一步",
+        Yes="是", No="否",
+        Open="打开", Close="关闭", Toggle="切换", Lock="锁定",
+        View="查看", Submit="提交", Retry="重试", Skip="跳过",
+        Finish="完成", Hover="悬停", Drag="拖动", Scroll="滚动",
+        Zoom="缩放", Mirror="镜像", Flip="翻转", Align="对齐",
+        Group="分组", Ungroup="取消分组",
+        -- 缩写词根（连续大写分段用）
+        ["http"]="超文本传输", ["https"]="安全超文本传输", ["url"]="网址",
+        ["json"]="JSON", ["xml"]="XML", ["uuid"]="唯一标识", ["gui"]="界面",
+        ["sm"]="状态机", ["cam"]="相机", ["col"]="颜色", ["pos"]="位置",
+        ["rot"]="旋转", ["vel"]="速度",
+        -- Roblox 类与实例补漏
+        TextBox="文本框", TextArea="文本域", Highlight="高亮",
+        SelectionHighlight="选中高亮", ClickDetector="点击检测器", TouchTransmitter="触摸发射器",
+        Humanoid="人形", Head="头部", Torso="躯干",
+        LeftArm="左臂", RightArm="右臂", LeftLeg="左腿", RightLeg="右腿",
+        Accessory="配件", Hat="帽子", Hair="头发", Face="面部",
+        Shirt="衬衫", Pants="裤子", Backpack="背包", Tool="工具", Key="钥匙",
+        -- 常见属性
+        Position="位置", Orientation="朝向", Rotation="旋转",
+        Velocity="速度", RotVelocity="旋转速度", Size="尺寸", Color="颜色",
+        Transparency="透明度", Reflectance="反射率", Metallic="金属度",
+        Roughness="粗糙度", CanCollide="可碰撞", Anchored="已锚定",
+        Mass="质量", Density="密度", Friction="摩擦力", Elasticity="弹性",
+        -- 枚举
+        Wrap="回绕", Clamp="钳制", Edge="边缘", Center="中心",
+        Top="顶部", Bottom="底部", Left="左", Right="右",
+        Horizontal="水平", Vertical="垂直", Backward="向后", Forward="向前",
+        Clockwise="顺时针", CounterClockwise="逆时针", Linear="线性",
+        Circular="圆形", Constant="常量", Spring="弹簧", Instant="瞬时",
+        EaseIn="缓入", EaseOut="缓出", EaseInOut="缓入缓出",
     }
     for k, v in pairs(extraParts) do
         if not wordParts[k] then wordParts[k] = v end
@@ -6454,12 +6497,41 @@ local function main()
         if displayZh[word] then return displayZh[word] end
         if wordParts[low] then return wordParts[low] end
         if displayZh[low] then return displayZh[low] end
-        -- 驼峰分词逐段翻译：HumanoidRootPart -> Humanoid / Root / Part。
-        -- 全部命中才拼接，任一段没命中就回退词根贪心。
+        -- 驼峰分词（支持连续大写缩写）：HTTPServer -> HTTP / Server
         local pieces, joined = {}, ""
-        for piece in word:gmatch("%u%l*%d*") do
-            pieces[#pieces + 1] = piece
-            joined = joined .. piece
+        local ci, cn = 1, #word
+        while ci <= cn do
+            local ch = word:sub(ci, ci)
+            if ch:match("%u") then
+                local cj = ci + 1
+                while cj <= cn and word:sub(cj, cj):match("%u") do cj = cj + 1 end
+                if cj > ci + 1 then
+                    -- 连续大写段；若后面紧跟小写，最后一个大写归后段
+                    if cj <= cn and word:sub(cj, cj):match("%l") then
+                        if cj - 1 > ci then
+                            pieces[#pieces + 1] = word:sub(ci, cj - 2)
+                            joined = joined .. word:sub(ci, cj - 2)
+                        end
+                        ci = cj - 1
+                    else
+                        pieces[#pieces + 1] = word:sub(ci, cj - 1)
+                        joined = joined .. word:sub(ci, cj - 1)
+                        ci = cj
+                    end
+                else
+                    local ck = cj
+                    while ck <= cn and (word:sub(ck, ck):match("%l") or word:sub(ck, ck):match("%d")) do ck = ck + 1 end
+                    pieces[#pieces + 1] = word:sub(ci, ck - 1)
+                    joined = joined .. word:sub(ci, ck - 1)
+                    ci = ck
+                end
+            else
+                local ck = ci
+                while ck <= cn and not word:sub(ck, ck):match("%u") do ck = ck + 1 end
+                pieces[#pieces + 1] = word:sub(ci, ck - 1)
+                joined = joined .. word:sub(ci, ck - 1)
+                ci = ck
+            end
         end
         if #pieces > 1 and joined == word then
             local out, allHit = {}, true
@@ -6595,12 +6667,7 @@ local function main()
         local hit = dictionary[source]
         if hit then return hit end
         if type(source) ~= "string" then return source end
-        -- Fallback: translate property names such as AllowThirdPartySales by roots,
-        -- preserving spaces/punctuation/digits and leaving unknown words untouched.
-        return (source:gsub("%a+", function(word)
-            if wordParts[word:lower()] then return wordParts[word:lower()] end
-            return translateByWordParts(word) or word
-        end))
+        return translateWords(source)
     end
     function UI.RefreshProperties()
         local properties=Apps.Properties
@@ -6630,6 +6697,14 @@ local function main()
         local text=UI.Translate(entry.Source)
         entry.Rendered=text
         if entry.Object[entry.Property]~=text then entry.Object[entry.Property]=text end
+    end
+    -- 主动刷新被 skip() 排除的关键文本：Explorer 实例名走 Explorer.Refresh
+    -- （以 tostring(node.Obj) 原文重译），属性名/值走 UI.RefreshProperties
+    -- （GetDisplayName 用 prop 原始名、DisplayProp 用 valueBox 原文）。
+    -- 两者均由原始名重译，天然幂等，不与 render 的 entry.Rendered 形成循环。
+    local function refreshSkippedText()
+        if Apps.Explorer and Apps.Explorer.Refresh then pcall(Apps.Explorer.Refresh) end
+        UI.RefreshProperties()
     end
     function UI.Track(root)
         if roots[root] then return end
@@ -6669,7 +6744,7 @@ local function main()
             for _, entry in ipairs(state.Entries) do pcall(render,entry) end
         end
         if Apps.Spy then Apps.Spy.RefreshLanguage() end
-        UI.RefreshProperties()
+        refreshSkippedText()
         return language
     end
     function UI.SetAutoTranslate(value)
@@ -6691,11 +6766,12 @@ local function main()
             RunService.Heartbeat:Connect(function(dt)
                 if not autoTranslate then return end
                 acc=acc+dt
-                if acc<0.25 then return end
+                if acc<0.001 then return end
                 acc=0
                 for _, state in pairs(roots) do
                     for _, entry in ipairs(state.Entries) do pcall(render,entry) end
                 end
+                refreshSkippedText()
             end)
         end
     end
@@ -15275,7 +15351,7 @@ local function main()
     local buttonWidth, buttonHeight, buttonGap = 76, 32, 2
     local toolbarWidth = buttonWidth
     local toolbarHeight = #modes * buttonHeight + (#modes - 1) * buttonGap
-    local toolsUIEnabled = true
+    local toolsUIEnabled = false
     local toggleButton
     local function connect(signal, callback)
         local c = signal:Connect(callback)
@@ -15610,7 +15686,7 @@ local function main()
         Lib.ShowGui(toolbarGui)
         toolbar=frame(toolbarGui,{BackgroundTransparency=1,Size=UDim2.fromOffset(toolbarWidth,toolbarHeight)})
         toolbar.Position=UDim2.new(0, 4, 0.5, -toolbarHeight/2)
-        toolbar.Visible=true
+        toolbar.Visible=false
         toggleButton=new("TextButton",toolbarGui,{Name="ToolsToggle",Position=UDim2.new(0,4,0.5,-toolbarHeight/2-32-4),Size=UDim2.fromOffset(toolbarWidth,28),
             Text="工具",TextSize=15,Font=Enum.Font.SourceSansBold,TextColor3=Color3.new(1,1,1),BackgroundTransparency=.2,BackgroundColor3=Color3.fromRGB(45,45,45),BorderSizePixel=0})
         new("UICorner",toggleButton,{CornerRadius=UDim.new(0,6)})
@@ -16053,12 +16129,17 @@ local function main()
             }
             local gameName = "game"
             pcall(function() gameName = tostring(game.Name) end)
-            local files = {
-                {stamp..".md", buildReport(records, remotes, scripts, propStats, total, meta)},
-                {stamp..".json", buildJson(records, remotes, scripts, meta)},
-                {stamp..".txt", buildTxt(records, remotes, scripts, meta)},
-                {stamp.."_利用骨架.lua", buildExploit(remotes, gameName)},
-            }
+            local combined = table.concat({
+                "========== 报告 ==========",
+                buildReport(records, remotes, scripts, propStats, total, meta),
+                "========== JSON ==========",
+                buildJson(records, remotes, scripts, meta),
+                "========== 纯文本明细 ==========",
+                buildTxt(records, remotes, scripts, meta),
+                "========== 利用骨架 ==========",
+                buildExploit(remotes, gameName),
+            }, "\n")
+            local files = { {stamp..".txt", combined} }
             local firstRel
             for _, f in ipairs(files) do
                 local rel, err = writeFile(fs, f[1], f[2])
